@@ -109,6 +109,49 @@ def known_answers() -> dict:
                                     for d, x in s["2020-12-01":"2021-03-15"].items()]}}
 
 
+def wsb_analysis(spy: R.Series, iwm: R.Series) -> dict:
+    """WallStreetBets activity index and its lead-lag with small-cap returns (IWM minus SPY).
+
+    Activity for UTC day d is aligned to the trading day after d (public on d + 1).
+    """
+    from statsmodels.tsa.stattools import grangercausalitytests
+    from ..sources import wsb
+    w = wsb.load().set_index("date")
+    c = w["comments"]
+    base = c.shift(1).rolling(60, min_periods=40).median()
+    abn = np.log((c + 1) / (base + 1))
+    weekly = w.resample("W").mean()
+    peak = c["2021-01-15":"2021-02-15"].idxmax()
+    px = pd.DataFrame({"spy": pd.Series(spy.adj, index=pd.to_datetime(spy.dates)),
+                       "iwm": pd.Series(iwm.adj, index=pd.to_datetime(iwm.dates))}).pct_change()
+    px["small_minus_large"] = px.iwm - px.spy
+    a = abn.copy()
+    a.index = a.index + pd.Timedelta(days=1)                      # public the next day
+    a = a.reindex(px.index, method="ffill", limit=3)
+    df = pd.concat([px.small_minus_large.rename("r"), a.rename("a")], axis=1).loc["2016":].dropna()
+    lags = list(range(-10, 11))
+    cc = [float(df.a.corr(df.r.shift(-k))) for k in lags]
+    g1 = grangercausalitytests(df[["r", "a"]].values, maxlag=5)[5][0]["ssr_ftest"][1]   # activity -> returns
+    g2 = grangercausalitytests(df[["a", "r"]].values, maxlag=5)[5][0]["ssr_ftest"][1]   # returns -> activity
+    spikes = df[df.a >= np.log(3)]
+    fwd = px.small_minus_large.rolling(20).sum().shift(-20)
+    return {"series": {"dates": [d.strftime("%Y-%m-%d") for d in weekly.index],
+                       "posts": [float(x) for x in weekly.posts], "comments": [float(x) for x in weekly.comments]},
+            "known_answer": {"peak_day": str(peak.date()), "peak_comments": int(c[peak]), "baseline": float(base[peak]),
+                             "ratio": float(c[peak] / base[peak])},
+            "days": int(len(w)), "first": str(w.index.min().date()), "last": str(w.index.max().date()),
+            "lags": lags, "xcorr": [_f(x) for x in cc], "n_days": int(len(df)),
+            "granger_p": {"activity_to_smallcap_returns": _f(g1), "smallcap_returns_to_activity": _f(g2)},
+            "spike_days": int(len(spikes)), "spike_fwd20_mean": _f(fwd.reindex(spikes.index).mean()),
+            "all_fwd20_mean": _f(fwd.reindex(df.index).mean()),
+            "note": "Daily comment counts for the whole subreddit; ticker mentions are not observable from this environment. "
+                    "Spike days cluster in a few episodes (2021 above all), so forward returns after spikes are anecdotal, not a test."}
+
+
+def _f(x):
+    return E._f(x)
+
+
 def run() -> None:
     t0 = time.time()
     OUT.mkdir(parents=True, exist_ok=True)
@@ -157,10 +200,14 @@ def run() -> None:
                      "spike_days": int((ev.kind == "spike").sum()), "rising_days": int((ev.kind == "rising").sum()),
                      "investable_share": float(ev.investable.mean())},
         "known_answers": known_answers(),
-        "sources_status": {"wikipedia": "live", "reddit": "blocked: Reddit API returns 403 from this environment; "
-                           "PullPush refuses automated agents; Arctic Shift archive search times out",
-                           "stocktwits": "reachable (recent messages only)", "news_gdelt": "intermittent",
-                           "google_trends": "not reachable (404/blocked)"},
+        "wsb": wsb_analysis(spy, iwm),
+        "sources_status": {"wikipedia": "live: daily page views, 2015 onward (history used in the study)",
+                           "reddit": "partial: r/wallstreetbets daily activity from the Arctic Shift archive; post-level search "
+                                     "and Reddit's own API are blocked, so ticker mentions are not measured",
+                           "stocktwits": "live: recent messages with self-tagged Bullish/Bearish sentiment (Radar only, no history)",
+                           "news_headlines": "live: latest Google News headlines per company (Radar only, no history)",
+                           "news_gdelt": "blocked: the connection to GDELT drops at the network egress (0 of 6 attempts)",
+                           "google_trends": "blocked: rate-limited (429), no official API"},
     }
     (OUT / "summary.json").write_text(json.dumps(summary, default=str))
     (OUT / "paths.json").write_text(json.dumps(E.mean_paths(se, paths)))

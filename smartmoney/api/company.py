@@ -167,11 +167,18 @@ def _company(ident: dict) -> dict:
         log.exception("institutions %s", ident["ticker"])
         inst = {"available": False, "reason": str(e)[:200]}
     try:
+        from ..sources import crowd_live
+        voice = {"stocktwits": crowd_live.stocktwits(ident["ticker"]),
+                 "headlines": crowd_live.headlines(ident["name"].title(), ident["ticker"])}
+    except Exception as e:  # live crowd sources must never break the page
+        log.warning("crowd voice %s: %s", ident["ticker"], e)
+        voice = {"error": str(e)[:200]}
+    try:
         crowd = crowd_block(ident["ticker"])
     except Exception as e:
         log.exception("crowd %s", ident["ticker"])
         crowd = {"available": False, "reason": str(e)[:200]}
-    return {"overview": overview, "price": px, "insiders": insider_block(tx, sym, feed), "institutions": inst, "crowd": crowd,
+    return {"overview": overview, "price": px, "insiders": insider_block(tx, sym, feed), "institutions": inst, "crowd": crowd, "voice": voice,
             "sources": {"sec_filings": f"https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK={cik}&type=4",
                         "prices": "Yahoo Finance daily chart API (split & dividend adjusted)"}}
 

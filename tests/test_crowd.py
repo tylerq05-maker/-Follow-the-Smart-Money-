@@ -23,3 +23,13 @@ def test_attention_is_public_the_next_day():
     assert (se.filing_date == se.day + pd.Timedelta(days=1)).all()
     assert (se.entry_date > se.filing_date).all()
     assert (se.sig_date <= se.filing_date).all()
+
+
+@pytest.mark.skipif(not (config.PROCESSED / "wsb_activity.parquet").exists(), reason="run `python -m smartmoney.pipeline wsb` first")
+def test_wallstreetbets_activity_peaks_on_gamestop_day():
+    """r/wallstreetbets activity must peak in late January 2021 — the same days GameStop's attention peaked."""
+    w = pd.read_parquet(config.PROCESSED / "wsb_activity.parquet").set_index("date")
+    peak = w.loc["2020-06-01":"2021-12-31", "comments"].idxmax()
+    assert pd.Timestamp("2021-01-25") <= peak <= pd.Timestamp("2021-02-02")
+    base = w.loc["2020-10-01":"2020-12-31", "comments"].median()
+    assert w.loc[peak, "comments"] > 10 * base

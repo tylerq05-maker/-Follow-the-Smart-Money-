@@ -9,6 +9,7 @@
     python -m smartmoney.pipeline build13f    # CUSIP mapping, manager classes, position changes
     python -m smartmoney.pipeline institutions  # 13F research results
     python -m smartmoney.pipeline wiki        # Wikidata ticker->article + daily Wikipedia pageviews
+    python -m smartmoney.pipeline wsb         # r/wallstreetbets daily activity (Arctic Shift archive)
     python -m smartmoney.pipeline crowd       # attention research results
     python -m smartmoney.pipeline synthesis   # disagreement engine, lead-lag, cross-source scoreboard
     python -m smartmoney.pipeline all
@@ -94,6 +95,11 @@ def cmd_wiki(args) -> None:
     wikipedia.build(workers=1)
 
 
+def cmd_wsb(args) -> None:
+    from .sources import wsb
+    wsb.build()
+
+
 def cmd_crowd(args) -> None:
     from .research import crowd_study
     crowd_study.run()
@@ -106,12 +112,12 @@ def cmd_synthesis(args) -> None:
 
 def main() -> None:
     p = argparse.ArgumentParser()
-    p.add_argument("command", choices=["ingest", "signals", "reference", "prices", "insiders", "ingest13f", "build13f", "institutions", "wiki", "crowd", "synthesis", "all"])
+    p.add_argument("command", choices=["ingest", "signals", "reference", "prices", "insiders", "ingest13f", "build13f", "institutions", "wiki", "wsb", "crowd", "synthesis", "all"])
     p.add_argument("--workers", type=int, default=3)
     a = p.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     t = time.time()
-    steps = ["ingest", "signals", "reference", "prices", "insiders", "ingest13f", "build13f", "institutions", "wiki", "crowd", "synthesis"] if a.command == "all" else [a.command]
+    steps = ["ingest", "signals", "reference", "prices", "insiders", "ingest13f", "build13f", "institutions", "wiki", "wsb", "crowd", "synthesis"] if a.command == "all" else [a.command]
     for s in steps:
         globals()[f"cmd_{s}"](a)
     log.info("done in %.0fs", time.time() - t)

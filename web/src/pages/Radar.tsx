@@ -115,6 +115,7 @@ function Company({ d }: { d: Json }) {
       </>}
       {d.institutions?.available && <InstSection inst={d.institutions} />}
       {d.crowd?.available && <CrowdSection c={d.crowd} />}
+      {d.voice && <VoiceSection v={d.voice} />}
       <div className="dim" style={{ marginTop: 18, fontSize: 11.5 }}>Sources: <a href={d.sources.sec_filings} target="_blank" rel="noreferrer">SEC EDGAR filings for CIK {o.cik}</a> · {d.sources.prices}. AI research summary arrives in Phase 6; every statement here is computed directly from filings.</div>
     </>
   );
@@ -322,7 +323,7 @@ function CrowdRead({ c }: { c: Json }) {
   return (
     <Card title="The crowd" desc={`Wikipedia · ${c.article.replace(/_/g, " ")}`} right={<span className={`pill ${label[1]}`}>{label[0]}</span>}>
       <div>7-day average {int(c.avg_7d)} views/day vs. 60-day median {int(c.baseline_60d)} ({num(r, 1)}x). {c.spikes.length} spike day{c.spikes.length === 1 ? "" : "s"} in the last 2 years.</div>
-      <div className="dim" style={{ marginTop: 8, fontSize: 11.5 }}>Attention measures interest, not sentiment — historically spikes after rallies are tested for reversal, not treated as bullish. Reddit is unavailable from this environment (API blocked); no reading is substituted.</div>
+      <div className="dim" style={{ marginTop: 8, fontSize: 11.5 }}>Attention measures interest, not sentiment — historically spikes after rallies are tested for reversal, not treated as bullish. Ticker-level Reddit mentions are not reachable from this environment, so none are shown; Stocktwits sentiment and headlines are below.</div>
     </Card>
   );
 }
@@ -354,6 +355,38 @@ function CrowdSection({ c }: { c: Json }) {
               <td className="r num">{int(r.views)}</td><td className="r num">{num(r.ratio, 1)}</td><td className={`r num ${tone(r.prior_ret_5d)}`}>{pct(r.prior_ret_5d, 0)}</td>
               {["exc_5", "exc_20", "exc_60"].map((k) => <td key={k} className={`r num ${tone(r[k])}`}>{pct(r[k], 1)}</td>)}</tr>)}</tbody></table></div>
             : <div className="empty">No investable attention signals for this company.</div>}
+        </Card>
+      </div>
+    </Section>
+  );
+}
+
+function VoiceSection({ v }: { v: Json }) {
+  const st = v.stocktwits, hl = v.headlines;
+  if (!st && !hl) return null;
+  const share = st?.bullish_share;
+  return (
+    <Section title="What the crowd is saying right now">
+      <div className="grid g2">
+        <Card title="Stocktwits sentiment" desc={st?.available ? `${int(st.n_messages)} latest messages · ${int(st.n_tagged)} tagged by their authors · ${st.from.slice(0, 16).replace("T", " ")} → ${st.to.slice(0, 16).replace("T", " ")} UTC` : "Stocktwits"}
+          right={st?.available ? <a className="mono" style={{ fontSize: 11 }} href={st.source} target="_blank" rel="noreferrer">source</a> : null}>
+          {!st?.available ? <div className="muted">{st?.reason ?? v.error ?? "Not available."}</div> : <>
+            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12.5, marginBottom: 6 }}>
+              <span className="pos">Bullish {int(st.bullish)}</span><span className="num">{isNum(share) ? `${pct(share, 0, false)} bullish` : "no tags"}</span><span className="neg">Bearish {int(st.bearish)}</span></div>
+            <div className="bar" style={{ height: 8, background: "var(--neg)" }}><i style={{ width: `${(share ?? 0.5) * 100}%`, background: "var(--pos)" }} /></div>
+            <div style={{ marginTop: 12 }}>{st.latest.slice(0, 6).map((m: Json, i: number) => (
+              <div key={i} style={{ padding: "7px 0", borderBottom: "1px solid var(--line)", fontSize: 12.5 }}>
+                <span className={`pill ${m.sentiment === "Bullish" ? "pos" : m.sentiment === "Bearish" ? "neg" : ""}`} style={{ marginRight: 8 }}>{m.sentiment ?? "untagged"}</span>
+                <span className="muted">{m.body}</span></div>))}</div>
+            <div className="dim" style={{ marginTop: 8, fontSize: 11.5 }}>Self-tagged by a self-selected group of posters, covering only the last few hours. Shown as context; it is not part of any backtest.</div>
+          </>}
+        </Card>
+        <Card title="Latest headlines" desc={hl?.available ? `${hl.source} · search: ${hl.query}` : "News"}>
+          {!hl?.available ? <div className="muted">No headlines found.</div> :
+            <div className="scroll" style={{ maxHeight: 420 }}>{hl.items.map((h: Json, i: number) => (
+              <div key={i} style={{ padding: "8px 0", borderBottom: "1px solid var(--line)" }}>
+                <a href={h.link} target="_blank" rel="noreferrer" style={{ color: "var(--text)" }}>{h.title}</a>
+                <div className="dim" style={{ fontSize: 11.5, marginTop: 2 }}>{h.source} · {h.published}</div></div>))}</div>}
         </Card>
       </div>
     </Section>

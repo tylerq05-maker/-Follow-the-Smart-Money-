@@ -37,12 +37,13 @@ export default function Crowd() {
         <Card>
           <table className="t"><tbody>{Object.entries(d.sources_status).map(([k, v]) => (
             <tr key={k}><td style={{ fontWeight: 600, width: 160 }}>{k.replace("_", " ")}</td>
-              <td><span className={`pill ${String(v).startsWith("live") ? "pos" : String(v).startsWith("reachable") ? "warn" : "neg"}`}>{String(v).split(":")[0]}</span></td>
+              <td><span className={`pill ${String(v).startsWith("live") ? "pos" : /^(reachable|partial)/.test(String(v)) ? "warn" : "neg"}`}>{String(v).split(":")[0]}</span></td>
               <td className="muted" style={{ whiteSpace: "normal" }}>{String(v).split(":").slice(1).join(":")}</td></tr>))}</tbody></table>
         </Card>
       </Section>
 
       <Section title="Known answer · GameStop, January 2021"><GmeChart k={d.known_answers.gme_2021} /></Section>
+      {d.wsb && <WsbSection w={d.wsb} />}
 
       <Section title="Signal scoreboard · 60-trading-day excess return vs SPY">
         <Card desc="Control-style (no-direction) signals are coloured by sign only; their p-values are two-sided.">
@@ -85,4 +86,41 @@ function GmeChart({ k }: { k: Json }) {
   }), [k]);
   if (!k) return <div className="empty">GameStop page views not available.</div>;
   return <Card desc={`Peak ${int(k.peak_views)} views on ${k.peak_day} — ${pct(k.ratio - 1, 0)} above the trailing baseline (log scale). The system must flag this; tests/test_crowd.py asserts it.`}><Chart option={option} height={260} /></Card>;
+}
+
+function WsbSection({ w }: { w: Json }) {
+  const series = useMemo(() => ({
+    grid: { left: 80, right: 16, top: 20, bottom: 50 }, tooltip: { trigger: "axis", valueFormatter: (v: number) => int(v) },
+    dataZoom: [{ type: "inside" }, { type: "slider", height: 16, bottom: 6, borderColor: C.line }],
+    xAxis: { type: "category", data: w.series.dates, ...axis({ splitLine: { show: false } }) },
+    yAxis: { type: "log", ...axis() },
+    series: [{ name: "Comments per day (weekly average)", type: "line", data: w.series.comments.map((v: number) => Math.max(v, 1)), symbol: "none",
+      lineStyle: { color: C.neg, width: 1.4 }, areaStyle: { color: "rgba(224,93,93,.08)" } }],
+  }), [w]);
+  const xc = useMemo(() => ({
+    grid: { left: 60, right: 16, top: 20, bottom: 36 }, tooltip: { trigger: "axis", valueFormatter: (v: number) => num(v, 3) },
+    xAxis: { type: "category", data: w.lags, name: "lag k (trading days)", nameLocation: "middle", nameGap: 22, nameTextStyle: { color: C.dim }, ...axis({ splitLine: { show: false } }) },
+    yAxis: { type: "value", min: -0.06, max: 0.06, ...axis({ axisLabel: { color: C.dim, formatter: (v: number) => num(v, 2) } }) },
+    series: [{ type: "bar", data: w.xcorr.map((v: number, i: number) => ({ value: v, itemStyle: { color: w.lags[i] < 0 ? C.blue : w.lags[i] === 0 ? C.gold : C.violet } })) }],
+  }), [w]);
+  const g = w.granger_p;
+  return (
+    <Section title="Retail frenzy index · r/wallstreetbets daily activity">
+      <div className="grid g3">
+        <Card title="Comments per day on r/wallstreetbets" className="span2"
+          desc={`${w.first} → ${w.last}, from the Arctic Shift Reddit archive (weekly average, log scale). Peak: ${int(w.known_answer.peak_comments)} comments on ${w.known_answer.peak_day}, ${num(w.known_answer.ratio, 0)}x the 60-day median — the same day GameStop's Wikipedia views peaked.`}>
+          <Chart option={series} height={260} />
+        </Card>
+        <Card title="Does retail frenzy move small caps?" desc="Daily abnormal WSB activity (vs. its 60-day median, public the next day) against small-cap minus large-cap returns (IWM − SPY).">
+          <Chart option={xc} height={170} />
+          <div className="kv" style={{ marginTop: 8 }}>
+            <dt>Activity → returns (Granger p)</dt><dd>{num(g.activity_to_smallcap_returns, 2)}</dd>
+            <dt>Returns → activity (Granger p)</dt><dd>{num(g.smallcap_returns_to_activity, 2)}</dd>
+            <dt>Days with activity ≥ 3x normal</dt><dd>{int(w.spike_days)}</dd>
+          </div>
+          <div className="dim" style={{ marginTop: 8, fontSize: 11.5 }}>{(g.activity_to_smallcap_returns ?? 1) > 0.05 ? "No predictive link in either direction at the 5% level. " : ""}{w.note}</div>
+        </Card>
+      </div>
+    </Section>
+  );
 }
