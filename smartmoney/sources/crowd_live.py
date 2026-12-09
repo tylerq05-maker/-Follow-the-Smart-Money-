@@ -49,13 +49,19 @@ def stocktwits(ticker: str, pages: int = 4) -> dict:
             return {"available": False, "reason": "No recent messages"}
         tags = [((m.get("entities") or {}).get("sentiment") or {}).get("basic") for m in msgs]
         bull, bear = tags.count("Bullish"), tags.count("Bearish")
+        from ..research.sentiment import score_messages  # validated model; None until trained
+        probs = score_messages([html.unescape(m.get("body") or "") for m in msgs])
         times = sorted(m["created_at"] for m in msgs)
         return {"available": True, "n_messages": len(msgs), "n_tagged": bull + bear, "bullish": bull, "bearish": bear,
                 "bullish_share": bull / (bull + bear) if bull + bear else None,
                 "from": times[0], "to": times[-1],
+                "model_bullish_share": float(probs.mean()) if probs is not None else None,
+                "model_bullish_share_untagged": (float(probs[[t is None for t in tags]].mean())
+                                                 if probs is not None and None in tags else None),
                 "latest": [{"created_at": m["created_at"], "sentiment": t,
-                            "body": html.unescape(m.get("body") or "")[:280], "user": (m.get("user") or {}).get("username")}
-                           for m, t in list(zip(msgs, tags))[:8]],
+                            "body": html.unescape(m.get("body") or "")[:280], "user": (m.get("user") or {}).get("username"),
+                           "model_prob": float(probs[i]) if probs is not None else None}
+                           for i, (m, t) in enumerate(list(zip(msgs, tags))[:8])],
                 "source": f"https://stocktwits.com/symbol/{ticker.upper()}"}
     return _cached(f"st:{ticker}", 600, fetch)
 

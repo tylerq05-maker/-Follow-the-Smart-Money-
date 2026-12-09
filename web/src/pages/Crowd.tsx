@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Json, useApi } from "../api";
 import Chart, { C, axis } from "../components/Chart";
 import { Card, ErrorBox, Loading, PageHead, Section, Seg, Stat } from "../components/ui";
-import { int, num, pct } from "../format";
+import { int, isNum, num, pct } from "../format";
 import { CurveChart, Grid, Heatmap, PathChart, PlaceboChart, PortfolioCard, Robust, Scoreboard, SkewCard, YearChart, dirLabel } from "./Insiders";
 
 type Sample = "full" | "in_sample" | "out_of_sample";
@@ -44,6 +44,7 @@ export default function Crowd() {
 
       <Section title="Known answer · GameStop, January 2021"><GmeChart k={d.known_answers.gme_2021} /></Section>
       {d.wsb && <WsbSection w={d.wsb} />}
+      <SentimentSection />
 
       <Section title="Signal scoreboard · 60-trading-day excess return vs SPY">
         <Card desc="Control-style (no-direction) signals are coloured by sign only; their p-values are two-sided.">
@@ -119,6 +120,71 @@ function WsbSection({ w }: { w: Json }) {
             <dt>Days with activity ≥ 3x normal</dt><dd>{int(w.spike_days)}</dd>
           </div>
           <div className="dim" style={{ marginTop: 8, fontSize: 11.5 }}>{(g.activity_to_smallcap_returns ?? 1) > 0.05 ? "No predictive link in either direction at the 5% level. " : ""}{w.note}</div>
+        </Card>
+      </div>
+    </Section>
+  );
+}
+
+/** Validation of the crowd-sentiment model against author-labelled Stocktwits posts. */
+function SentimentSection() {
+  const r = useApi("/api/sentiment/summary");
+  const [sub, setSub] = useState<"all_test" | "unseen_authors">("all_test");
+  const S: Json = r.data;
+  const tr = useMemo(() => !S?.transfer?.points?.length ? {} : ({
+    grid: { left: 56, right: 16, top: 34, bottom: 40 },
+    tooltip: { trigger: "item", formatter: (p: Json) => `${p.data[2]}: tagged ${pct(p.data[0], 0, false)} · model on untagged ${pct(p.data[1], 0, false)}` },
+    xAxis: { type: "value", name: "bullish share of TAGGED posts", nameLocation: "middle", nameGap: 26, nameTextStyle: { color: C.dim }, min: 0, max: 1, ...axis({ axisLabel: { color: C.dim, formatter: (v: number) => pct(v, 0, false) } }) },
+    yAxis: { type: "value", name: "model, untagged posts", nameTextStyle: { color: C.dim }, min: 0, max: 1, ...axis({ axisLabel: { color: C.dim, formatter: (v: number) => pct(v, 0, false) } }) },
+    series: [{ type: "scatter", symbolSize: 9, itemStyle: { color: C.gold, opacity: 0.85 },
+      data: S.transfer.points.map((p: Json) => [p.tagged_share, p.model_on_untagged, p.symbol]),
+      markLine: { silent: true, symbol: "none", lineStyle: { color: C.gray, type: "dashed" }, data: [[{ coord: [0, 0] }, { coord: [1, 1] }]] } }],
+  }), [S]);
+  if (r.error) return null;
+  if (!S) return <Section title="Crowd sentiment model"><Loading h={200} /></Section>;
+  const R = S.results[sub];
+  const rows: [string, Json][] = [["Always say 'Bullish'", R.majority], ["Word list (finance + retail slang)", R.lexicon], ["Trained model", R.model]];
+  const cm = R.model.confusion.matrix;
+  return (
+    <Section title="Crowd sentiment model · validated against author-labelled posts">
+      <div className="callout" style={{ marginBottom: 14 }}>
+        <b>How it was tested.</b> {int(S.data.messages_collected)} recent Stocktwits posts on {S.data.symbols} tickers; {int(S.data.labelled)} were tagged Bullish or Bearish by their own authors. The model was trained on the older {int(S.data.train)} and scored on the newest {int(S.data.test)} ({S.data.test_period[0]} → {S.data.test_period[1]} UTC), with ticker symbols hidden so it reads language, not popularity. {int(S.data.quality_filter.duplicates)} duplicate posts and {S.data.quality_filter.bot_accounts} bot-like accounts were removed first.
+      </div>
+      <div className="grid g3">
+        <Card title="Accuracy on unseen posts" className="span2" right={<Seg value={sub} onChange={setSub} options={[{ v: "all_test", l: "All test posts" }, { v: "unseen_authors", l: `New authors only (${int(S.data.test_unseen_authors)})` }]} />}>
+          <table className="t"><thead><tr><th>Method</th><th className="r">Accuracy</th><th className="r">Balanced acc.</th><th className="r">Macro F1</th>
+            <th className="r">Bullish P / R</th><th className="r">Bearish P / R</th><th className="r">AUC</th></tr></thead>
+            <tbody>{rows.map(([n, m]) => <tr key={n} style={n === "Trained model" ? { fontWeight: 600 } : {}}><td>{n}</td>
+              <td className="r num">{pct(m.accuracy, 1, false)}</td><td className="r num">{pct(m.balanced_accuracy, 1, false)}</td><td className="r num">{num(m.macro_f1, 3)}</td>
+              <td className="r num">{pct(m.bullish.precision, 0, false)} / {pct(m.bullish.recall, 0, false)}</td>
+              <td className="r num">{pct(m.bearish.precision, 0, false)} / {pct(m.bearish.recall, 0, false)}</td>
+              <td className="r num">{m.auc ? num(m.auc, 3) : "—"}</td></tr>)}</tbody></table>
+          <div className="dim" style={{ fontSize: 11.5, marginTop: 8 }}>P = precision (when it says Bullish, how often right), R = recall (how many Bullish posts it finds). {pct(S.data.bullish_share, 0, false)} of labelled posts are Bullish, so accuracy alone flatters always-bullish guessing; macro F1 and balanced accuracy weigh both classes equally.</div>
+        </Card>
+        <Card title="Trained model · confusion matrix" desc={`${int(R.model.n)} test posts`}>
+          <table className="t" style={{ tableLayout: "fixed" }}><thead><tr><th>Author said ↓ · model said →</th><th className="r">Bullish</th><th className="r">Bearish</th></tr></thead>
+            <tbody>{["Bullish", "Bearish"].map((l, i) => <tr key={l}><td style={{ fontWeight: 600 }}>{l}</td>
+              {cm[i].map((v: number, j: number) => <td key={j} className={`r num ${i === j ? "pos" : "neg"}`}>{int(v)}</td>)}</tr>)}</tbody></table>
+          <div className="kv" style={{ marginTop: 12 }}><dt>Regularisation (chosen by CV on training data)</dt><dd>C = {S.chosen_C}</dd>
+            <dt>Word list finds a sentiment word in</dt><dd>{pct(S.lexicon_coverage, 0, false)} of posts</dd></div>
+        </Card>
+        <Card title="Words the model leans on">
+          <div className="grid g2" style={{ gap: 10 }}>
+            <div>{S.top_bullish_terms.slice(0, 12).map((t: Json) => <div key={t.term} className="pos mono" style={{ fontSize: 12 }}>{t.term}</div>)}</div>
+            <div>{S.top_bearish_terms.slice(0, 12).map((t: Json) => <div key={t.term} className="neg mono" style={{ fontSize: 12 }}>{t.term}</div>)}</div>
+          </div>
+        </Card>
+        <Card title="Does it work on posts nobody tagged?" className="span2" desc={`Per ticker: bullish share among tagged posts vs. the model's average reading of untagged posts in the same period (${S.transfer.n_symbols} tickers${S.transfer.correlation != null ? `, correlation ${num(S.transfer.correlation, 2)}` : ""}).`}>
+          {S.transfer.points?.length ? <Chart option={tr} height={240} /> : <div className="empty">Too few tickers with both tagged and untagged posts.</div>}
+          {isNum(S.transfer.correlation) && <div className="dim" style={{ fontSize: 11.5, marginTop: 6 }}>{S.transfer.correlation < 0.5
+            ? "Weak agreement: the model's per-ticker readings bunch together, so it is better at judging single posts than at ranking tickers by mood. Ticker-level readings on the Radar should be treated as rough."
+            : "The model's per-ticker readings track the authors' own tags reasonably well."}</div>}
+        </Card>
+        <Card title="Where it goes wrong" className="span3" desc="The model's most confident mistakes on test posts — sarcasm, questions and context it cannot see.">
+          {S.errors.map((e: Json, i: number) => <div key={i} style={{ padding: "7px 0", borderBottom: "1px solid var(--line)", fontSize: 12.5 }}>
+            <span className={`pill ${e.label === "Bullish" ? "pos" : "neg"}`} style={{ marginRight: 8 }}>author: {e.label}</span>
+            <span className="dim mono" style={{ marginRight: 8 }}>model {pct(e.model_bullish_prob, 0, false)} bullish</span><span className="muted">{e.text}</span></div>)}
+          <div className="dim" style={{ fontSize: 11.5, marginTop: 10 }}>{S.limitations.join(" ")}</div>
         </Card>
       </div>
     </Section>

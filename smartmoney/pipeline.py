@@ -10,6 +10,8 @@
     python -m smartmoney.pipeline institutions  # 13F research results
     python -m smartmoney.pipeline wiki        # Wikidata ticker->article + daily Wikipedia pageviews
     python -m smartmoney.pipeline wsb         # r/wallstreetbets daily activity (Arctic Shift archive)
+    python -m smartmoney.pipeline stocktwits  # author-labelled Stocktwits messages (sentiment validation set)
+    python -m smartmoney.pipeline sentiment   # train + validate the sentiment model
     python -m smartmoney.pipeline crowd       # attention research results
     python -m smartmoney.pipeline synthesis   # disagreement engine, lead-lag, cross-source scoreboard
     python -m smartmoney.pipeline all
@@ -100,6 +102,16 @@ def cmd_wsb(args) -> None:
     wsb.build()
 
 
+def cmd_stocktwits(args) -> None:
+    from .sources import stocktwits_labels
+    stocktwits_labels.collect()
+
+
+def cmd_sentiment(args) -> None:
+    from .research import sentiment
+    sentiment.run()
+
+
 def cmd_crowd(args) -> None:
     from .research import crowd_study
     crowd_study.run()
@@ -112,7 +124,7 @@ def cmd_synthesis(args) -> None:
 
 def main() -> None:
     p = argparse.ArgumentParser()
-    p.add_argument("command", choices=["ingest", "signals", "reference", "prices", "insiders", "ingest13f", "build13f", "institutions", "wiki", "wsb", "crowd", "synthesis", "all"])
+    p.add_argument("command", choices=["ingest", "signals", "reference", "prices", "insiders", "ingest13f", "build13f", "institutions", "wiki", "wsb", "stocktwits", "sentiment", "crowd", "synthesis", "all"])
     p.add_argument("--workers", type=int, default=3)
     a = p.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")

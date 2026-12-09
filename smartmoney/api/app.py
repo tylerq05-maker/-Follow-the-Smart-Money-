@@ -52,6 +52,11 @@ def synthesis_result(name: str):
     return result(f"{name}.json", "synthesis")
 
 
+@app.get("/api/sentiment/summary")
+def sentiment_summary():
+    return result("summary.json", "sentiment")
+
+
 @app.get("/api/crowd/{name}")
 def crowd_result(name: str):
     if name not in {"summary", "paths", "curves"}:

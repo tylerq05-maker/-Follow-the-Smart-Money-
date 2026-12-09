@@ -374,6 +374,10 @@ function VoiceSection({ v }: { v: Json }) {
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12.5, marginBottom: 6 }}>
               <span className="pos">Bullish {int(st.bullish)}</span><span className="num">{isNum(share) ? `${pct(share, 0, false)} bullish` : "no tags"}</span><span className="neg">Bearish {int(st.bearish)}</span></div>
             <div className="bar" style={{ height: 8, background: "var(--neg)" }}><i style={{ width: `${(share ?? 0.5) * 100}%`, background: "var(--pos)" }} /></div>
+            {isNum(st.model_bullish_share) && <div className="kv" style={{ marginTop: 10 }}>
+              <dt>Sentiment model, all {int(st.n_messages)} posts</dt><dd>{pct(st.model_bullish_share, 0, false)} bullish</dd>
+              {isNum(st.model_bullish_share_untagged) && <><dt>Sentiment model, untagged posts only</dt><dd>{pct(st.model_bullish_share_untagged, 0, false)} bullish</dd></>}
+            </div>}
             <div style={{ marginTop: 12 }}>{st.latest.slice(0, 6).map((m: Json, i: number) => (
               <div key={i} style={{ padding: "7px 0", borderBottom: "1px solid var(--line)", fontSize: 12.5 }}>
                 <span className={`pill ${m.sentiment === "Bullish" ? "pos" : m.sentiment === "Bearish" ? "neg" : ""}`} style={{ marginRight: 8 }}>{m.sentiment ?? "untagged"}</span>
