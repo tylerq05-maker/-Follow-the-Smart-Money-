@@ -13,6 +13,15 @@ An institutional-style research platform that tests the question on look-ahead-f
 | 5 | Disagreement engine · Who moves first? · cross-source scoreboard | **Complete** |
 | 6 | AI research summaries | Needs an `ANTHROPIC_API_KEY`; all current text is computed deterministically |
 
+## The bottom line: the fair test
+
+`python -m smartmoney.pipeline fair` re-scores all 23 directional ideas on the site (insiders, hedge funds, crowd, combined) the way a professional would:
+
+* **Peer-group benchmark.** Each stock is compared with ~14 stocks of the same size, book-to-market and 12-1 month momentum (Daniel, Grinblatt, Titman & Wermers 1997), regrouped monthly from SEC XBRL shares and book equity, each used only from the day after it was filed. Random stock-months average −0.08% against their peers (t = −0.48), so the benchmark is unbiased.
+* **One luck correction across all ideas** (Benjamini-Hochberg, false-discovery rate 5%), a 2019+ check, and costs: round-trip trading costs plus short-borrow fees for bearish ideas.
+* **Result: no idea survives.** Only CEO/CFO selling looked significant against the S&P 500 (−0.78%, t = −2.26); against similar stocks it is −0.22% (t = −1.18). Executives sell after their stock has risen, so the gap reflects the kind of stock they sell. Three bullish ideas (first insider purchase in 2+ years, hedge-fund crowd buying, new high-conviction 13F positions) are positive against peers (t ≈ 2.3–2.5) but fail the luck correction (q = 0.18) and earn almost nothing after costs.
+* **A correction made along the way.** Factor alphas were previously computed after costs on portfolios that *hold* the stocks. For bearish signals that counted trading costs in the signal's favour (about 2 of the 4.7 points of CEO/CFO "alpha"). Factor alpha is now estimated before costs. The earlier results below are kept for transparency and marked where the fair test overrides them.
+
 ## Phase 1 headline results (2012–2026, investable universe)
 
 All figures are produced by `python -m smartmoney.pipeline insiders` and shown live in the UI. The UI text is generated from the result files, so it updates when the data does.
@@ -20,14 +29,14 @@ All figures are produced by `python -m smartmoney.pipeline insiders` and shown l
 * **Insider purchases barely beat SPY.** The mean 60-trading-day excess return is about 0.1% (t ≈ 0.2). The median event lags the index.
 * **They do time their own stock.** Against the *same stocks on random dates*, purchases outperform by about 1pp per 60 days. The placebo p-value is 0.005 for 8 of 9 buy signals.
 * **That edge is not investable alpha.** Purchase portfolios load heavily on small caps. Net of costs, their Fama-French 5-factor + momentum alpha is ≤ 0 for every bullish signal except the 10% blockholder signal, which is positive but not significant.
-* **Discretionary CEO/CFO sales are the strongest signal, and it's bearish.** The 60-day excess is −0.9% (t = −2.5). It holds out-of-sample (t = −2.7). The factor alpha of these stocks is −4.7%/yr (t = −3.8).
+* **Discretionary CEO/CFO sales looked like the strongest signal.** The 60-day excess vs the S&P 500 is −0.8% (t = −2.3), and factor alpha before costs is −2.4%/yr (t = −2.0). *Overridden by the fair test:* against similar stocks it is −0.2% (t = −1.2).
 * **Look-ahead bias is real.** 79% of Form 4s from large issuers are accepted *after* the 4 pm close yet carry that day's filing date. A naive same-day entry books a spurious +1.2% day-one return.
 * **Combining features overfits.** In-sample-fitted weights flip sign out-of-sample. The platform reports this instead of hiding it.
 
 ## Phases 2–5 headline results
 
 * **Copying 13F filings does not work.** None of the 5 bullish 13F signals earns a significantly positive net factor alpha, and all 5 do worse than the same stocks on random dates. The median manager files 41 days after quarter end.
-* **What hedge funds collectively dump keeps falling.** Stocks that 3 or more concentrated managers exit or cut have a net FF5+momentum alpha of −6.6%/yr (t = −3.1), and −6.2%/yr out of sample (t = −2.2). "Concentrated" means ETF-heavy advisers and strategic holders are excluded.
+* **Hedge-fund group selling: mixed.** Stocks that 3 or more concentrated managers exit or cut have an FF5+momentum alpha before costs of −6.0%/yr (t = −2.8) in a daily portfolio, but event by event against similar stocks their 60-day return is −0.1% (t = −0.4). The fair test does not support it as a signal.
 * **Crowd attention does not predict returns. Prices lead attention.** No Wikipedia-attention signal has significant alpha. In Granger tests, returns predict attention in 17% of stocks, versus 11% the other way (5% expected by chance).
 * **Disagreement engine.** Holding all three groups' states fixed, insider buying has the strongest incremental association with later returns (+1.1% per 60 days, t = 2.1; out of sample t = 1.8). Insiders and institutions *agreeing* adds no edge.
 * **Who moves first?** Insiders cluster-buy after steep declines (about −22% excess over the prior 60 days). Hedge-fund crowd buys happen in stocks that lagged during the quarter, and they drift up only after the 13F is public.

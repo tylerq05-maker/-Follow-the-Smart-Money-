@@ -80,3 +80,12 @@ ingest 5 min · signals 1 min · prices 25 min · insiders study 8.5 min · vali
 - Scenarios add back only events whose company exited within 90 calendar days; others treated as MAR; tipping point covers the rest.
 - Result: all signals hold under the evidence case; SELL_CEO_CFO loses significance only if every exit was a buyout (tip 13.6% vs 5.4% actual exits).
 - Merged into results/insiders/summary.json["survivorship"]; shown on Methodology; available to the assistant via get_key_findings.
+
+## Fair test (fundamentals.py, benchmarks.py, fair_test.py)
+- SEC XBRL companyfacts for 6,505 CIKs (cached per CIK in data/cache/facts): dei shares (classes summed per filing) + StockholdersEquity; usable from filed+1, max age 18 months.
+- Monthly DGTW-style sequential 5x5x5 sort (size/BM/momentum 12-1), equal-weighted buy-and-hold groups (equal-weighted because event means are equal-weighted); 25-group size x momentum fallback without book equity. ~1,900 stocks/month, ~14 per group.
+- Benchmark bias check: 20k random stock-months average -0.08% (t -0.48) vs peers.
+- BH + Holm across all 23 directional signals; verdict needs direction, q<0.05, 2019+ sign, net>0. Borrow fees 0.5/2/6%/yr by liquidity tier.
+- Result: 0 survive. SELL_CEO_CFO -0.78% vs SPY -> -0.22% vs peers.
+- Bug fixed: FF6 alpha was estimated on NET returns of long portfolios, flattering bearish signals by the cost drag; now ff6_gross (ff6 kept for buys' after-cost view).
+- Bug fixed in fair_test verdicts: stale loop variable `c` used for the small-sample check.

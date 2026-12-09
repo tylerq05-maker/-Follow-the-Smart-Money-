@@ -156,7 +156,7 @@ function FairHeadline({ F }: { F: Json }) {
         </div>
         <div className="b" style={{ marginTop: 12, lineHeight: 1.55 }}>
           {robust.length === 0
-            ? <>Once each stock is compared with stocks like it and the luck of testing {int(dirn.length)} ideas is accounted for, <b>no way of following insiders, hedge funds or the crowd reliably beats the market</b>. Several ideas look good against the S&P 500 only because of the kind of stocks they pick. That is a valid research finding, consistent with markets pricing this public information quickly.</>
+            ? <>Once each stock is compared with stocks like it and the luck of testing {int(dirn.length)} ideas is accounted for, <b>no way of following insiders, hedge funds or the crowd reliably beats the market</b>.{spySig.length > 0 && <> {spySig.map((r: Json) => r.name).join(", ")} look{spySig.length === 1 ? "s" : ""} significant against the S&amp;P 500, but not against similar stocks: the kind of stock picked explains it.</>} That is a valid research finding, consistent with markets pricing this public information quickly.</>
             : <>{robust.length} idea{robust.length > 1 ? "s" : ""} pass{robust.length === 1 ? "es" : ""} every test: {robust.map((r: Json) => r.name).join(", ")}. Everything else fails at least one.</>}
           {" "}Peer-group bias check: random stocks average {pct(F.random_check.mean, 2)} against their peers (t = {num(F.random_check.t)}), so the benchmark itself is fair. <Link to="/scoreboard">See every idea →</Link>
         </div>

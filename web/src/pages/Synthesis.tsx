@@ -279,10 +279,10 @@ function FairTest() {
     </div>
     <Card title="The fair test" desc={`60-day return measured three ways on the same events. "vs S&P 500" is the old comparison; "vs similar stocks" compares each stock with ~${int(b.stocks_per_group_median)} stocks of the same size, value and momentum, regrouped every month from ${b.first} using only data public at the time (${pct(b.share_with_book_equity, 0, false)} with book value; the rest matched on size and momentum). "After costs" is in the direction of the idea, net of round-trip trading costs and, for bearish ideas, the cost of borrowing shares to sell short. q is the false-discovery-adjusted p-value across all ${F.config.family_size} ideas.`}>
       <div className="scroll" style={{ maxHeight: "none" }}><table className="t"><thead><tr>
-        <th>Source</th><th>Signal</th><th>Hypothesis</th><th className="r">Events</th><th className="r">vs S&P 500</th><th className="r">vs similar stocks</th>
+        <th>Signal</th><th>Hypothesis</th><th className="r">Events</th><th className="r">vs S&P 500</th><th className="r">vs similar stocks</th>
         <th className="r">2019+ only</th><th className="r">After costs</th><th className="r">q</th><th>Verdict</th></tr></thead>
         <tbody>{rows.map((r) => (
-          <tr key={r.key}><td><span className="tag">{r.source}</span></td><td style={{ fontWeight: 600 }}>{r.name}</td><td>{dirLabel(r.direction)}</td>
+          <tr key={r.key}><td style={{ whiteSpace: "normal", minWidth: 170 }}><div style={{ fontWeight: 600 }}>{r.name}</div><span className="tag" style={{ marginTop: 3, display: "inline-block" }}>{r.source}</span></td><td>{dirLabel(r.direction)}</td>
             <td className="r num">{int(r.n_matched)}<div className="dim" style={{ fontSize: 11 }}>{pct(r.coverage, 0, false)} matched</div></td>
             {cell(r.spy, r.direction)}{cell(r.peer, r.direction)}{cell(r.out_of_sample, r.direction)}
             <td className={`r num ${r.direction === 0 ? "dim" : tone(r.net.mean)}`}>{r.direction === 0 ? "—" : pct(r.net.mean, 2)}</td>

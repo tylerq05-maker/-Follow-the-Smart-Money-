@@ -30,9 +30,11 @@ It compares three groups:
 
 ## What it found (2012–2026)
 
+- **The fair test (strictest).** Each stock was compared with similar stocks (same size, value and momentum), luck was corrected for across all 23 ideas, and trading and short-selling costs were subtracted. **No idea reliably beats the market.**
+
 - **Insider buying** contains real timing information about the insiders' own stock. After risk adjustment and trading costs, though, an outsider could not profit by copying it.
-- **Insider selling is more telling.** Large discretionary sales by a CEO or CFO are followed by underperformance, and this holds on later data too.
-- **Copying hedge funds doesn't work.** Their filings arrive too late to act on. But stocks that several hedge funds dump at once keep falling.
+- **Insider selling looked telling, but it isn't.** Big CEO/CFO sales are followed by underperformance against the S&P 500, but not against similar stocks: bosses tend to sell after their stock has risen.
+- **Copying hedge funds doesn't work.** Their filings arrive too late to act on, and stocks they dump together don't fall more than similar stocks.
 - **Crowd attention doesn't predict prices.** Price moves come first, and attention follows.
 - **When the groups agree,** you don't get a stronger signal.
 
