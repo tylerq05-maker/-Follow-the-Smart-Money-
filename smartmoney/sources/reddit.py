@@ -103,9 +103,9 @@ def fetch_month(sub: str, month: str) -> int:
     return len(df)
 
 
-def fetch_all(workers: int = 3) -> None:
+def fetch_all(workers: int = 3, subs: tuple | None = None) -> None:
     months = pd.period_range(FIRST_MONTH, pd.Timestamp.now().to_period("M") - 1, freq="M").astype(str)
-    jobs = [(s, m) for s in SUBS for m in months if not _month_path(s, m).exists()]
+    jobs = [(s, m) for s in (subs or SUBS) for m in months if not _month_path(s, m).exists()]
     log.info("reddit: %d subreddit-months to fetch", len(jobs))
     t0 = time.time()
     def safe(j):
@@ -118,6 +118,24 @@ def fetch_all(workers: int = 3) -> None:
         for i, n in enumerate(ex.map(safe, jobs)):
             if i % 10 == 0:
                 log.info("  reddit %d/%d months (%.0f min)", i, len(jobs), (time.time() - t0) / 60)
+
+
+def coverage() -> dict:
+    """Per subreddit, the unbroken run of complete months from FIRST_MONTH; the study uses only the span all share."""
+    months = pd.period_range(FIRST_MONTH, pd.Timestamp.now().to_period("M") - 1, freq="M").astype(str)
+    out = {}
+    for sub in SUBS:
+        done = 0
+        for m in months:
+            if not _month_path(sub, m).exists():
+                break
+            done += 1
+        out[sub] = {"first": months[0], "last": months[done - 1] if done else None, "months": done,
+                    "complete": done == len(months)}
+    lasts = [v["last"] for v in out.values()]
+    end = None if None in lasts else min(lasts)
+    return {"subs": out, "common_end_month": end,
+            "common_end": str((pd.Period(end, "M") + 1).start_time.date()) if end else None}
 
 
 def load_posts(sub: str | None = None) -> pd.DataFrame:
@@ -196,6 +214,10 @@ def build_mentions() -> pd.DataFrame:
     m["ts"] = pd.to_datetime(m.created_utc, unit="s")
     m["date"] = m.ts.dt.normalize()
     m["yahoo_symbol"] = m.ticker.map(sym)
+    cov = coverage()
+    if cov["common_end"]:  # only days every subreddit covers; later days would look like a drop in attention
+        m = m[m.date < pd.Timestamp(cov["common_end"])]
+    (MENTIONS_PATH.parent / "reddit_coverage.json").write_text(json.dumps(cov, indent=1))
     # sentiment on the post text (title + body) for single-ticker posts, where the stance is unambiguous
     texts = load_posts()[["id", "title", "selftext"]].drop_duplicates("id").set_index("id")
     single = m[m.n_tickers == 1].id.unique()
