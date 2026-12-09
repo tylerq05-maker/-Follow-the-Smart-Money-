@@ -13,6 +13,8 @@ Comments are not used: the archive search pages 100 records per request, and com
 from __future__ import annotations
 
 import logging
+import shutil
+import json
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -70,22 +72,34 @@ def fetch_month(sub: str, month: str) -> int:
     if p.exists():
         return -1
     rows, end_ts = [], int(end.timestamp())
+    today = pd.Timestamp.now(tz=None).normalize()
+    daydir = p.parent / (month + ".days")  # per-day cache so a restart loses minutes, not a whole month
     for day in pd.date_range(start, end, freq="D", inclusive="left"):  # one day per query keeps the archive fast
+        dp = daydir / f"{day:%d}.json"
+        if dp.exists():
+            rows += json.loads(dp.read_text())
+            continue
+        day_rows = []
         after, before = int(day.timestamp()), min(int(day.timestamp()) + 86400, end_ts)
         while True:
             data = _page(sub, after, before)
             if not data:
                 break
-            rows += data
+            day_rows += data
             nxt = max(int(x["created_utc"]) for x in data)
             if len(data) < 100 or nxt <= after:
                 break
             after = nxt  # 'after' is exclusive; posts sharing the boundary second are de-duplicated below
+        rows += day_rows
+        if day + pd.Timedelta(days=1) < today:  # only finished days are cached
+            daydir.mkdir(parents=True, exist_ok=True)
+            dp.write_text(json.dumps(day_rows))
     df = pd.DataFrame(rows, columns=FIELDS.split(","))
     df = df.drop_duplicates("id")
     if end <= pd.Timestamp.now(tz=None).normalize().replace(day=1):  # only complete months are cached
         p.parent.mkdir(parents=True, exist_ok=True)
         df.to_parquet(p, index=False)
+        shutil.rmtree(daydir, ignore_errors=True)
     return len(df)
 
 
