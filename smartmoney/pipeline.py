@@ -139,6 +139,34 @@ def cmd_fair(args) -> None:
     fair_test.run()
 
 
+def cmd_congress(args) -> None:
+    from .research import congress_study
+    from .sources import congress
+    congress.build()
+    congress_study.run()
+
+
+def cmd_reddit(args) -> None:
+    from .research import crowd_study
+    from .sources import reddit
+    reddit.fetch_all()
+    reddit.build_mentions()
+    crowd_study.run()
+
+
+def cmd_bloomberg(args) -> None:
+    """Write Bloomberg Excel templates; ingest any refreshed workbooks found in data/bloomberg/."""
+    from .sources import bloomberg_news, bloomberg_prices
+    bloomberg_prices.make_workbooks()
+    bloomberg_news.make_workbooks()
+    if config.BLOOMBERG == "on" and not (bloomberg_prices.available() or bloomberg_news.available()):
+        log.warning("SMARTMONEY_BLOOMBERG=on but no refreshed workbooks were found in %s", config.BLOOMBERG_DIR)
+    if bloomberg_prices.ingest().shape[0]:
+        cmd_insiders(args)  # re-price insider events (survivorship bounds then cover only what is still missing)
+    if bloomberg_news.ingest().shape[0]:
+        cmd_crowd(args)
+
+
 def cmd_synthesis(args) -> None:
     from .research import synthesis
     synthesis.run()
@@ -146,12 +174,12 @@ def cmd_synthesis(args) -> None:
 
 def main() -> None:
     p = argparse.ArgumentParser()
-    p.add_argument("command", choices=["ingest", "signals", "reference", "prices", "insiders", "survivorship", "ingest13f", "build13f", "institutions", "wiki", "wsb", "stocktwits", "sentiment", "crowd", "synthesis", "fundamentals", "fair", "all"])
+    p.add_argument("command", choices=["ingest", "signals", "reference", "prices", "insiders", "survivorship", "ingest13f", "build13f", "institutions", "wiki", "wsb", "stocktwits", "sentiment", "crowd", "congress", "reddit", "bloomberg", "synthesis", "fundamentals", "fair", "all"])
     p.add_argument("--workers", type=int, default=3)
     a = p.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     t = time.time()
-    steps = ["ingest", "signals", "reference", "prices", "insiders", "ingest13f", "build13f", "institutions", "wiki", "wsb", "crowd", "synthesis", "fundamentals", "fair"] if a.command == "all" else [a.command]
+    steps = ["ingest", "signals", "reference", "prices", "insiders", "ingest13f", "build13f", "institutions", "wiki", "wsb", "reddit", "crowd", "congress", "bloomberg", "synthesis", "fundamentals", "fair"] if a.command == "all" else [a.command]
     for s in steps:
         globals()[f"cmd_{s}"](a)
     log.info("done in %.0fs", time.time() - t)

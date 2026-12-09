@@ -27,7 +27,7 @@ def build() -> None:
     env = {**os.environ, "VITE_STATIC": "1"}
     subprocess.run(["npx", "vite", "build", "--outDir", "dist-static", "--emptyOutDir"], cwd=WEB, env=env, check=True)
     data = OUT / "data"
-    for mod in ("insiders", "institutions", "crowd", "synthesis", "sentiment", "fair"):
+    for mod in ("insiders", "institutions", "crowd", "congress", "synthesis", "sentiment", "fair"):
         src = config.RESULTS / mod
         if src.exists():
             shutil.copytree(src, data / mod, dirs_exist_ok=True)

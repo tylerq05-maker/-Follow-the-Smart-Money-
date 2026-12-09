@@ -67,3 +67,11 @@ BORROW_TIERS = [(5e7, 0.005), (5e6, 0.02), (0.0, 0.06)]
 
 BENCHMARK = "SPY"
 SIZE_BENCHMARK = "IWM"
+
+# ---- Bloomberg (optional). Excel templates are refreshed on a Terminal and saved into BLOOMBERG_DIR.
+# "auto": use Bloomberg files when present, otherwise run on free sources only; "off": ignore them; "on": same as
+# auto but the pipeline warns loudly when files are missing. Raw Bloomberg data is never committed.
+BLOOMBERG = os.environ.get("SMARTMONEY_BLOOMBERG", "auto").lower()
+BLOOMBERG_DIR = DATA / "bloomberg"
+BLOOMBERG_BATCH = int(os.environ.get("SMARTMONEY_BLOOMBERG_BATCH", 200))       # issuers per price workbook
+BLOOMBERG_NEWS_BATCH = int(os.environ.get("SMARTMONEY_BLOOMBERG_NEWS_BATCH", 50))  # tickers per news workbook

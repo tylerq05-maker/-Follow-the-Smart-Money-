@@ -35,7 +35,7 @@ OUT = config.RESULTS / "fair"
 PH = config.PRIMARY_HORIZON
 HZ = (5, 20, 60, 90, 180)
 SOURCES = (("insiders", "Insiders", "insider_signal_events"), ("institutions", "Institutions", "f13_signal_events"),
-           ("crowd", "Crowd", "crowd_signal_events"))
+           ("crowd", "Crowd", "crowd_signal_events"), ("congress", "Congress", "congress_signal_events"))
 COLS = ["signal", "direction", "yahoo_symbol", "issuer_cik", "filing_date", "sig_date", "entry_date", "med_dvol20",
         "month", "sample"] + [f"ret_{h}" for h in HZ] + [f"exc_{h}" for h in HZ]
 
@@ -77,6 +77,8 @@ def holm(p: dict) -> dict:
 def load_events() -> tuple[pd.DataFrame, dict]:
     parts, meta = [], {}
     for mod, label, f in SOURCES:
+        if not (config.PROCESSED / f"{f}.parquet").exists():
+            continue
         d = pd.read_parquet(config.PROCESSED / f"{f}.parquet", columns=COLS)
         parts.append(d.assign(source=label))
         s = json.loads((config.RESULTS / mod / "summary.json").read_text())
