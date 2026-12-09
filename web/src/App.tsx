@@ -5,6 +5,7 @@ import Insiders from "./pages/Insiders";
 import Methodology from "./pages/Methodology";
 import Institutions from "./pages/Institutions";
 import Crowd from "./pages/Crowd";
+import Assistant from "./components/Assistant";
 import { Disagreement, LeadLag, PerfScoreboard } from "./pages/Synthesis";
 
 export default function App() {
@@ -45,6 +46,7 @@ export default function App() {
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
       </main>
+      <Assistant />
     </div>
   );
 }

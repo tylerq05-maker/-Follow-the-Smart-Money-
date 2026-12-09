@@ -22,3 +22,4 @@ web/dist/
 *.log
 web/tsconfig.tsbuildinfo
 web/dist-static/
+web/dist-tmp/
