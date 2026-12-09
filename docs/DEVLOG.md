@@ -59,13 +59,13 @@ ingest 5 min · signals 1 min · prices 25 min · insiders study 8.5 min · vali
 
 ## Phase 3 — Crowd (Wikipedia attention; complete with caveats)
 - Wikidata SPARQL maps NYSE/Nasdaq tickers to enwiki articles; ambiguous tickers are dropped. 3,108 links.
-- Pageviews API: severe 429 throttling on the shared IP. Use one worker and patient backoff. 2,394 of 3,108 were fetched; resumable.
+- Pageviews API: severe 429 throttling on the shared IP. Use one worker and patient backoff. 2,463 of 3,108 (79%) were fetched; by Dec 2026 Wikimedia answered every request with 429, so coverage stopped there (resumable).
 - Views for day d are public on d+1. A spike is ≥ 3× the trailing 60-day median and ≥ 1,000 views. The unconditional spike signal has no assumed direction (two-sided test).
 - Not reachable: Reddit (403), PullPush (refuses agents), Arctic Shift search (timeouts; its aggregate endpoint works), GDELT, Google Trends. Stocktwits works (recent messages only); its self-labelled Bullish/Bearish tags could validate sentiment in Phase 6.
 
 ## Phase 5 — Synthesis (complete)
 - Panel: stock × 13F quarter dated at the deadline. Insider state uses filings in the prior 90 days; crowd state compares the last 30 days with the prior 182.
-- Outputs: combination tables (cells with n < 30 flagged), a month-clustered horse-race regression, combo signals through the same engine, event-time profiles, attention↔return cross-correlation, and Granger tests (returns→attention 17%, attention→returns 9%).
+- Outputs: combination tables (cells with n < 30 flagged), a month-clustered horse-race regression, combo signals through the same engine, event-time profiles, attention↔return cross-correlation, and Granger tests (returns→attention 17%, attention→returns 11%).
 - Bug caught: statsmodels removed `verbose=` from grangercausalitytests, and a bare except hid it, producing 0% shares. Now only degenerate-series errors are caught and the tested count is reported.
 
 ## Process lessons

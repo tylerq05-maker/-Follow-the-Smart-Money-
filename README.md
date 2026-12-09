@@ -28,7 +28,7 @@ All figures are produced by `python -m smartmoney.pipeline insiders` and shown l
 
 * **Copying 13F filings does not work.** None of the 5 bullish 13F signals earns a significantly positive net factor alpha, and all 5 do worse than the same stocks on random dates. The median manager files 41 days after quarter end.
 * **What hedge funds collectively dump keeps falling.** Stocks that 3 or more concentrated managers exit or cut have a net FF5+momentum alpha of −6.6%/yr (t = −3.1), and −6.2%/yr out of sample (t = −2.2). "Concentrated" means ETF-heavy advisers and strategic holders are excluded.
-* **Crowd attention does not predict returns. Prices lead attention.** No Wikipedia-attention signal has significant alpha. In Granger tests, returns predict attention in 17% of stocks, versus 9% the other way (5% expected by chance).
+* **Crowd attention does not predict returns. Prices lead attention.** No Wikipedia-attention signal has significant alpha. In Granger tests, returns predict attention in 17% of stocks, versus 11% the other way (5% expected by chance).
 * **Disagreement engine.** Holding all three groups' states fixed, insider buying has the strongest incremental association with later returns (+1.1% per 60 days, t = 2.1; out of sample t = 1.8). Insiders and institutions *agreeing* adds no edge.
 * **Who moves first?** Insiders cluster-buy after steep declines (about −22% excess over the prior 60 days). Hedge-fund crowd buys happen in stocks that lagged during the quarter, and they drift up only after the 13F is public.
 
@@ -70,7 +70,7 @@ docs/DEVLOG.md  development log and decisions
 
 ## Data access in the build environment
 
-Reddit's API returns 403, PullPush refuses automated agents, and the Arctic Shift archive's post search times out, so no Reddit data is used. GDELT and Google Trends do not respond. Wikimedia throttles the shared IP, and 77% of mapped companies' page views were fetched; the unfetched tail of Wikidata's arbitrary ordering is equal across exchanges, and `python -m smartmoney.pipeline wiki` resumes. Nothing is simulated in place of a missing source.
+Reddit's API returns 403, PullPush refuses automated agents, and the Arctic Shift archive's post search times out, so no Reddit data is used. GDELT and Google Trends do not respond. Wikimedia throttles the shared IP (it now refuses every request with 429), and 79% of mapped companies' page views were fetched (2,463 of 3,108); the unfetched tail of Wikidata's arbitrary ordering is equal across exchanges, and `python -m smartmoney.pipeline wiki` resumes. Nothing is simulated in place of a missing source.
 
 ## Limitations
 
