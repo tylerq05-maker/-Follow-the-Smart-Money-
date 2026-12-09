@@ -49,6 +49,19 @@ def _month_path(sub: str, month: str):
     return ROOT / sub / f"{month}.parquet"
 
 
+def _page(sub: str, after: int, before: int) -> list:
+    """One page of posts; the archive answers 'Timeout. Maybe slow down a bit' (HTTP 422) under load, so back off."""
+    for attempt in range(8):
+        try:
+            r = http.get(API, params={"subreddit": sub, "after": after, "before": before, "limit": 100, "sort": "asc",
+                                      "fields": FIELDS}, timeout=120, retries=2)
+            return r.json().get("data") or []
+        except RuntimeError as e:
+            log.warning("reddit page %s %s retry %d: %s", sub, after, attempt, str(e)[:80])
+            time.sleep(20 * (attempt + 1))
+    raise RuntimeError(f"reddit page failed repeatedly: {sub} {after}")
+
+
 def fetch_month(sub: str, month: str) -> int:
     """All posts of one subreddit-month (cached; the current month is never cached as complete)."""
     p = _month_path(sub, month)
@@ -56,18 +69,18 @@ def fetch_month(sub: str, month: str) -> int:
     end = start + pd.offsets.MonthBegin(1)
     if p.exists():
         return -1
-    after, rows = int(start.timestamp()), []
-    while True:
-        r = http.get(API, params={"subreddit": sub, "after": after, "before": int(end.timestamp()), "limit": 100,
-                                  "sort": "asc", "fields": FIELDS}, timeout=120, retries=6)
-        data = r.json().get("data") or []
-        if not data:
-            break
-        rows += data
-        nxt = max(int(x["created_utc"]) for x in data)
-        if len(data) < 100 or nxt <= after:
-            break
-        after = nxt  # 'after' is exclusive; posts sharing the boundary second are rare and de-duplicated below
+    rows, end_ts = [], int(end.timestamp())
+    for day in pd.date_range(start, end, freq="D", inclusive="left"):  # one day per query keeps the archive fast
+        after, before = int(day.timestamp()), min(int(day.timestamp()) + 86400, end_ts)
+        while True:
+            data = _page(sub, after, before)
+            if not data:
+                break
+            rows += data
+            nxt = max(int(x["created_utc"]) for x in data)
+            if len(data) < 100 or nxt <= after:
+                break
+            after = nxt  # 'after' is exclusive; posts sharing the boundary second are de-duplicated below
     df = pd.DataFrame(rows, columns=FIELDS.split(","))
     df = df.drop_duplicates("id")
     if end <= pd.Timestamp.now(tz=None).normalize().replace(day=1):  # only complete months are cached
@@ -81,8 +94,14 @@ def fetch_all(workers: int = 3) -> None:
     jobs = [(s, m) for s in SUBS for m in months if not _month_path(s, m).exists()]
     log.info("reddit: %d subreddit-months to fetch", len(jobs))
     t0 = time.time()
+    def safe(j):
+        try:
+            return fetch_month(*j)
+        except Exception as e:  # noqa: BLE001 - a failed month is left uncached and retried on the next run
+            log.warning("reddit month %s %s failed: %s", *j, str(e)[:120])
+            return None
     with ThreadPoolExecutor(workers) as ex:
-        for i, n in enumerate(ex.map(lambda j: fetch_month(*j), jobs)):
+        for i, n in enumerate(ex.map(safe, jobs)):
             if i % 10 == 0:
                 log.info("  reddit %d/%d months (%.0f min)", i, len(jobs), (time.time() - t0) / 60)
 
