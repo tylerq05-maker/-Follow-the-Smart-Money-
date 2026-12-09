@@ -313,6 +313,16 @@ def portfolios(port: pd.DataFrame, spy: R.Series, iwm: R.Series, ff: pd.DataFram
                            "gross": {k: _f(v) if not isinstance(v, str) else v
                                      for k, v in perf_stats(grs[mask], rf_al, spy_r).items()}}
             fx = ff.reindex(r.index).dropna()
+            # Factor alpha is estimated on GROSS returns (the information in the signal). Net-of-cost
+            # alpha of a LONG portfolio would make bearish signals look better than they are, because
+            # the costs a short seller also pays would count in the signal's favour.
+            g_ = (grs[mask].reindex(fx.index) - fx["RF"]).values
+            okg = np.isfinite(g_)
+            if okg.sum() > 250:
+                facs = ["Mkt_RF", "SMB", "HML", "RMW", "CMA", "MOM"]
+                mg = newey_west_ols(g_[okg], np.column_stack([np.ones(okg.sum()), fx[facs].values[okg]]), lags=10)
+                res[sample]["ff6_gross"] = {"alpha_ann": _f(mg["coef"][0] * 252), "alpha_t": _f(mg["t"][0]),
+                                            "alpha_p": _f(mg["p"][0])}
             y = (r.reindex(fx.index) - fx["RF"]).values
             ok = np.isfinite(y)
             if ok.sum() > 250:

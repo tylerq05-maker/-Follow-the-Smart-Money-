@@ -95,7 +95,8 @@ async function getCompany(ticker: string) {
   };
 }
 
-const METHOD = `Timing: insider signals are dated at the SEC filing date and entered at the close of the NEXT trading day (79% of Form 4s are accepted after the 4pm close). 13F signals are dated at the manager's filing date or the 45-day deadline, never the quarter end. Wikipedia views for day d count as public on d+1.
+const METHOD = `Fair test (strictest, Scoreboard page): each event is compared with an equal-weighted group of stocks with the same size, book-to-market value and 12-1 month momentum, regrouped monthly using only SEC filings already public (Daniel-Grinblatt-Titman-Wermers style); Benjamini-Hochberg false-discovery correction across every directional idea on the site; a 2019+ check; and net returns after round-trip trading costs plus, for bearish ideas, short-borrow fees. Factor alphas are estimated on returns before costs.
+Timing: insider signals are dated at the SEC filing date and entered at the close of the NEXT trading day (79% of Form 4s are accepted after the 4pm close). 13F signals are dated at the manager's filing date or the 45-day deadline, never the quarter end. Wikipedia views for day d count as public on d+1.
 Returns: buy-and-hold, dividend-adjusted, minus SPY over the same dates. Standard errors clustered by month; |t| >= 1.96 is the usual significance bar. Holm correction across signals.
 Placebo: each event is replaced by random dates in the same stock (200 draws); 'vs placebo' is the real mean minus the random-date mean.
 Portfolios: equal-weight, 60-trading-day holding, tiered trading costs, alpha versus Fama-French 5 factors + momentum (Newey-West t-stats).

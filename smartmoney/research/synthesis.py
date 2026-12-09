@@ -296,6 +296,9 @@ def scoreboard() -> list[dict]:
                          "mean_60": f.get("mean"), "t_60": f.get("t"), "oos_mean_60": o.get("mean"), "oos_t_60": o.get("t"),
                          "placebo_diff": pl.get("difference"), "placebo_p": pl.get("p_empirical"),
                          "ff6_alpha": (pf.get("ff6") or {}).get("alpha_ann"), "ff6_t": (pf.get("ff6") or {}).get("alpha_t"),
+                         "ff6_gross_alpha": (pf.get("ff6_gross") or {}).get("alpha_ann"),
+                         "ff6_gross_t": (pf.get("ff6_gross") or {}).get("alpha_t"),
+                         "cost_drag": d["portfolios"].get(k, {}).get("avg_cost_drag"),
                          "net_sharpe": (pf.get("net") or {}).get("sharpe"), "holm_p": e.get("p_holm_primary")})
     return rows
 

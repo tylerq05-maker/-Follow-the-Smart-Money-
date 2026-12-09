@@ -223,13 +223,14 @@ export function PerfScoreboard() {
   if (s.error) return <>{head}<ErrorBox error={s.error} /></>;
   if (!s.data) return <>{head}<Loading h={400} /></>;
   const rows: Json[] = [...s.data].sort((a, b) => {
+    if (sortKey === "ff6_t") return ((b.ff6_gross_t ?? b.ff6_t ?? -99) * (b.direction || 1)) - ((a.ff6_gross_t ?? a.ff6_t ?? -99) * (a.direction || 1));
     if (sortKey === "placebo_p") return (a.placebo_p ?? 1) - (b.placebo_p ?? 1);
     const da = a.direction || 1, db = b.direction || 1;
     return (b[sortKey] ?? -99) * db - (a[sortKey] ?? -99) * da;
   });
   const verdict = (r: Json) => {
     const d = r.direction || 1;
-    const oos = (r.oos_t_60 ?? 0) * d >= 1.96, ff = (r.ff6_t ?? 0) * d >= 1.96, pl = (r.placebo_p ?? 1) <= 0.05;
+    const oos = (r.oos_t_60 ?? 0) * d >= 1.96, ff = ((r.ff6_gross_t ?? r.ff6_t) ?? 0) * d >= 1.96, pl = (r.placebo_p ?? 1) <= 0.05;
     if (r.direction === 0) return <span className="pill">control / no direction</span>;
     if (oos && ff) return <span className="pill pos">investable evidence</span>;
     if (oos || ff || pl) return <span className="pill warn">partial evidence</span>;
@@ -241,14 +242,14 @@ export function PerfScoreboard() {
         sub="Every signal from every source on identical terms. The fair test compares each stock with similar stocks (same size, value and momentum), corrects for testing many ideas at once, checks later years separately and subtracts realistic trading and borrowing costs."
         right={<Seg value={sortKey} onChange={setSortKey} options={[{ v: "oos_t_60", l: "Sort: OOS t" }, { v: "ff6_t", l: "FF6 t" }, { v: "placebo_p", l: "Placebo p" }]} />} />
       <FairTest />
-      <Card title="More diagnostics" desc="60-day excess return vs the S&P 500 (all events), out-of-sample (2019+), same-stock random-date placebo, and a daily portfolio's net-of-cost Fama-French 5 + momentum alpha. The screen on the right is the earlier, looser test; the fair test above is the stricter one.">
-        <div className="scroll" style={{ maxHeight: "none" }}><table className="t"><thead><tr><th>Source</th><th>Signal</th><th>Hypothesis</th><th className="r">n</th><th className="r">60d mean</th><th className="r">t</th><th className="r">OOS mean</th><th className="r">OOS t</th><th className="r">vs placebo</th><th className="r">placebo p</th><th className="r">FF6 α</th><th className="r">α t</th><th className="r">Net Sharpe</th><th>Earlier screen</th></tr></thead>
+      <Card title="More diagnostics" desc="60-day excess return vs the S&P 500 (all events), out-of-sample (2019+), same-stock random-date placebo, and a daily portfolio's Fama-French 5 + momentum alpha before costs (costs are in the fair test above). The screen on the right is the earlier, looser test; the fair test above is the stricter one.">
+        <div className="scroll" style={{ maxHeight: "none" }}><table className="t"><thead><tr><th>Source</th><th>Signal</th><th>Hypothesis</th><th className="r">n</th><th className="r">60d mean</th><th className="r">t</th><th className="r">OOS mean</th><th className="r">OOS t</th><th className="r">vs placebo</th><th className="r">placebo p</th><th className="r">FF6 α (gross)</th><th className="r">α t</th><th className="r">Net Sharpe</th><th>Earlier screen</th></tr></thead>
           <tbody>{rows.map((r) => { const d = r.direction || 1; return (
             <tr key={r.source + r.key}><td><span className="tag">{r.source}</span></td><td style={{ fontWeight: 600 }}>{r.name}</td><td>{dirLabel(r.direction)}</td>
               <td className="r num">{int(r.n)}</td><td className={`r num ${tone(r.mean_60 * d)}`}>{pct(r.mean_60, 2)}</td><td className="r num">{tstat(r.t_60)}</td>
               <td className={`r num ${tone(r.oos_mean_60 * d)}`}>{pct(r.oos_mean_60, 2)}</td><td className="r num">{tstat(r.oos_t_60)}</td>
               <td className={`r num ${tone(r.placebo_diff * d)}`}>{pct(r.placebo_diff, 2)}</td><td className="r num">{num(r.placebo_p, 3)}</td>
-              <td className={`r num ${tone(r.ff6_alpha * d)}`}>{pct(r.ff6_alpha, 1)}</td><td className="r num">{tstat(r.ff6_t)}</td><td className="r num">{num(r.net_sharpe)}</td><td>{verdict(r)}</td></tr>); })}</tbody></table></div>
+              <td className={`r num ${tone((r.ff6_gross_alpha ?? r.ff6_alpha) * d)}`}>{pct(r.ff6_gross_alpha ?? r.ff6_alpha, 1)}</td><td className="r num">{tstat(r.ff6_gross_t ?? r.ff6_t)}</td><td className="r num">{num(r.net_sharpe)}</td><td>{verdict(r)}</td></tr>); })}</tbody></table></div>
       </Card>
     </div>
   );

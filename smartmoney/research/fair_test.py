@@ -156,7 +156,9 @@ def run() -> dict:
         r["q_bh"], r["p_holm"] = _f(q.get(r["key"])), _f(hp.get(r["key"]))
         sup = d != 0 and pk["mean"] is not None and np.sign(pk["mean"]) == d
         oos = r["out_of_sample"]["mean"]
-        if d == 0:
+        if r["n_matched"] < 30:
+            v = "Too few events"
+        elif d == 0:
             v = "Control" + (" (behaves as expected)" if (pk["p"] or 0) >= 0.05 else " (unexpected effect)")
         elif r["q_bh"] is None:
             v = "Too few events"

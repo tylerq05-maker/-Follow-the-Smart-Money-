@@ -105,6 +105,7 @@ export default function Methodology() {
         {d.survivorship && <SurvBounds S={d.survivorship} />}
       </Section>
 
+      <FairMethod />
       <InstMethod />
       <Section title="Independent re-parse of original filings">
         {V?.xml_vs_bulk ? (
@@ -265,4 +266,25 @@ function SurvBounds({ S }: { S: Json }) {
       {" "}Limits: unpriced events are screened only on the filing's own price (≥ $3), not liquidity; the exit date is the last insider filing, an approximation.
     </div>
   </>);
+}
+
+function FairMethod() {
+  const f = useApi("/api/fair/summary");
+  const F: Json = f.data;
+  if (!F) return null;
+  const b = F.benchmark, rc = F.random_check;
+  return (
+    <Section title="The fair test: peer groups, luck correction and costs">
+      <div className="grid g4">
+        <Stat label="Peer-group months" value={int(b.months)} foot={`${b.first} → ${b.last}`} />
+        <Stat label="Stocks sorted per month" value={int(b.stocks_per_month_median)} foot={`median; minimum ${int(b.stocks_per_month_min)}`} />
+        <Stat label="With book value" value={pct(b.share_with_book_equity, 0, false)} foot="the rest matched on size and momentum only" />
+        <Stat label="Random stocks vs peers" value={pct(rc.mean, 2)} cls={Math.abs(rc.t ?? 0) < 1.96 ? "pos" : "warn"} foot={`${int(rc.n)} draws · t ${num(rc.t)} · should be ≈ 0`} />
+      </div>
+      <div className="callout" style={{ marginTop: 12 }}>
+        <b>How it works.</b> Every month-end, investable stocks (≥ $3, ≥ $0.5M daily dollar volume) are sorted into 125 groups by size (price × shares outstanding), value (book equity ÷ size) and momentum (12-1 month return), in the style of Daniel, Grinblatt, Titman &amp; Wermers (1997). Shares and book equity come from SEC XBRL filings and are only used from the day after they were filed. Each signal event is compared with its group over exactly the same days. All {int(F.config.family_size)} directional ideas on the site form one family for the Benjamini-Hochberg false-discovery correction. Costs: round-trip trading costs by liquidity tier; bearish ideas also pay a borrow fee ({F.config.borrow_tiers_annual.map((t: number[]) => pct(t[1], 1, false)).join(" / ")} a year by liquidity tier).
+        <br /><b>A correction made here.</b> Earlier versions reported factor alpha after costs for portfolios that <i>hold</i> the stocks. For bearish signals that counted trading costs in the signal's favour. Factor alpha is now estimated before costs, and costs are handled in the direction of the trade.
+      </div>
+    </Section>
+  );
 }

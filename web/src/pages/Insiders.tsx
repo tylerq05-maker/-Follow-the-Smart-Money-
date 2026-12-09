@@ -109,14 +109,14 @@ function HeadlineStats({ d }: { d: Json }) {
 }
 
 export function Scoreboard({ d, keys, sel, setSel, sample }: { d: Json; keys: string[]; sel: string; setSel: (k: string) => void; sample: Sample }) {
-  const ff = (k: string) => d.portfolios[k]?.[sample]?.ff6;
+  const ff = (k: string) => d.portfolios[k]?.[sample]?.ff6_gross ?? d.portfolios[k]?.[sample]?.ff6;
   return (
     <div className="scroll" style={{ maxHeight: "none" }}>
       <table className="t">
         <thead><tr>
           <th>Signal</th><th>Hypothesis</th><th className="r">Events</th><th className="r">Mean</th><th className="r">t-stat</th>
           <th className="r">Median</th><th className="r">Beat SPY</th><th className="r">OOS mean</th><th className="r">OOS t</th>
-          <th className="r">vs placebo</th><th className="r">Placebo p</th><th className="r">FF6 α (net)</th><th className="r">α t</th><th className="r">Holm p</th>
+          <th className="r">vs placebo</th><th className="r">Placebo p</th><th className="r">FF6 α (gross)</th><th className="r">α t</th><th className="r">Holm p</th>
         </tr></thead>
         <tbody>
           {keys.map((k) => {
@@ -256,7 +256,8 @@ export function PortfolioCard({ p, sample }: { p: Json; sample: Sample }) {
         <div>
           {f ? <>
             <div className="kv" style={{ marginBottom: 10 }}>
-              <dt>FF5 + momentum α (ann.)</dt><dd className={tone(f.alpha_ann)}>{pct(f.alpha_ann, 2)} <span className="dim">t {num(f.alpha_t)}</span></dd>
+              {s.ff6_gross && <><dt>FF5 + momentum α, before costs</dt><dd className={tone(s.ff6_gross.alpha_ann)}>{pct(s.ff6_gross.alpha_ann, 2)} <span className="dim">t {num(s.ff6_gross.alpha_t)}</span></dd></>}
+              <dt>α after costs (holding the stocks)</dt><dd className={tone(f.alpha_ann)}>{pct(f.alpha_ann, 2)} <span className="dim">t {num(f.alpha_t)}</span></dd>
               <dt>R²</dt><dd>{num(f.r2, 2)}</dd>
             </div>
             <table className="t"><thead><tr><th>Factor</th><th className="r">β</th><th className="r">t</th></tr></thead>
