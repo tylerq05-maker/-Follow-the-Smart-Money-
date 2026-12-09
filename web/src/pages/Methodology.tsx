@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { Json, useApi } from "../api";
 import Chart, { C, axis } from "../components/Chart";
 import { Card, ErrorBox, Loading, PageHead, Section, Stat } from "../components/ui";
-import { int, num, pct, usd } from "../format";
+import { int, num, pct, tone, tstat, usd } from "../format";
 
 const REASONS: Record<string, string> = {
   "": "Qualifying discretionary trade", rule_10b5_1_plan: "Rule 10b5-1 planned (checkbox or footnote)",
@@ -100,8 +100,9 @@ export default function Methodology() {
           </Card>
         </div>
         <div className="callout warn" style={{ marginTop: 12 }}>
-          <b>Survivorship bias.</b> {pct(1 - d.coverage.buy_events_priced / d.coverage.buy_events_total, 0, false)} of insider buy events lack free price data, concentrated in earlier years and in companies that were later acquired or failed. Acquisitions (takeover premia) and failures bias returns in opposite directions; the net effect is unknown. When a priced stock stops trading mid-horizon, the return to its last price is used and the event is flagged (excluding them is shown as a robustness check). Reported purchase prices more than 50% from the market close, or implausible sizes, are excluded ({int(d.coverage.buy_events_implausible)} buy events).
+          <b>Survivorship bias.</b> {pct(1 - d.coverage.buy_events_priced / d.coverage.buy_events_total, 0, false)} of insider buy events lack free price data, concentrated in earlier years and in companies that were later acquired or failed. Acquisitions (takeover premia) and failures bias returns in opposite directions; the bounds below test how far that could move the results. When a priced stock stops trading mid-horizon, the return to its last price is used and the event is flagged (excluding them is shown as a robustness check). Reported purchase prices more than 50% from the market close, or implausible sizes, are excluded ({int(d.coverage.buy_events_implausible)} buy events).
         </div>
+        {d.survivorship && <SurvBounds S={d.survivorship} />}
       </Section>
 
       <InstMethod />
@@ -214,4 +215,54 @@ function InstMethod() {
       </div>
     </Section>
   );
+}
+
+const VERDICT: Record<string, string> = { holds: "pos", "loses significance": "neg", "flips sign": "neg", "becomes significant": "" };
+
+function Cell({ x }: { x?: Json }) {
+  if (!x || x.mean == null) return <td className="r dim">—</td>;
+  return <td className="r num"><span className={tone(x.mean)}>{pct(x.mean, 2)}</span> <span className="dim">t {tstat(x.t)}</span>
+    <div className={`muted ${VERDICT[x.verdict] ?? ""}`} style={{ fontSize: 11 }}>{x.verdict}</div></td>;
+}
+
+function SurvBounds({ S }: { S: Json }) {
+  const u = S.unpriced_issuers, a = S.assumptions;
+  const rows: Json[] = S.signals;
+  const sell = rows.find((r) => r.key === "SELL_CEO_CFO");
+  const buys = rows.filter((r) => r.direction === 1 && r.assessable);
+  const sig = (x: Json, sgn: number) => x && x.t != null && Math.abs(x.t) >= 1.96 && Math.sign(x.mean) === sgn;
+  const bestPos = buys.filter((r) => sig(r.bought_out, 1) || sig(r.evidence, 1));
+  const bustNeg = buys.filter((r) => sig(r.went_bust, -1)).length;
+  const allOk = rows.filter((r) => r.assessable).every((r) => r.evidence?.verdict === "holds");
+  return (<>
+    <div className="grid g4" style={{ marginTop: 12 }}>
+      <Stat label="Unpriced companies: bought out" value={int(u.buyout)} foot="merger closing seen in final insider filings" />
+      <Stat label="Unpriced companies: other exit" value={int(u.other)} foot="stopped filing with no buyout pattern (failure, deregistration, other)" />
+      <Stat label="Unpriced, still filing" value={int(u.active)} foot="no free price history despite being active" />
+      <Stat label="Exit detector checks" value={`${S.validation.filter((v: Json) => v.expected === v.detected).length} / ${S.validation.length}`}
+        cls="pos" foot={S.validation.map((v: Json) => v.case.split(" (")[0]).join(", ")} />
+    </div>
+    <Card title="Survivorship bounds: do the results survive the missing companies?" className="" desc={
+      `${a.horizon}-day excess return vs the S&P 500. Unpriced events whose company stopped filing within ~${a.window_days} days are added back with an assumed return: all bought out (+${a.buyout_excess * 100}%), all bust (−100%), or the evidence case (buyout pattern +${a.buyout_excess * 100}%, other exits ${a.other_exit_excess * 100}%, the average delisting loss found by Shumway 1997). Tipping point: the share of ALL unpriced events that would have to hit the adverse extreme to erase the observed average.`}>
+      <div style={{ overflowX: "auto" }}><table className="t"><thead><tr>
+        <th>Signal</th><th className="r">Observed</th><th className="r">Unpriced · exited in window</th>
+        <th className="r">All bought out</th><th className="r">All bust</th><th className="r">Evidence case</th><th className="r">Tipping point vs actual exits</th>
+      </tr></thead><tbody>{rows.map((r) => (
+        <tr key={r.key}><td style={{ whiteSpace: "normal" }}>{r.name}</td>
+          <td className="r num"><span className={tone(r.observed.mean)}>{pct(r.observed.mean, 2)}</span> <span className="dim">t {tstat(r.observed.t)}</span><div className="dim" style={{ fontSize: 11 }}>n {int(r.n_observed)}</div></td>
+          {r.assessable ? (<>
+            <td className="r num">{int(r.n_unpriced)} · {int(r.n_exit_in_window)}<div className="dim" style={{ fontSize: 11 }}>{int(r.n_exit_buyout)} buyouts</div></td>
+            <Cell x={r.bought_out} /><Cell x={r.went_bust} /><Cell x={r.evidence} />
+            <td className="r num">{r.tipping?.share_needed == null ? "—" : pct(r.tipping.share_needed, 1, false)} <span className="dim">vs {pct(r.actual_exit_share, 1, false)}</span>
+              <div className="dim" style={{ fontSize: 11 }}>{r.tipping?.extreme ?? ""}</div></td>
+          </>) : <td colSpan={5} className="dim" style={{ whiteSpace: "normal" }}>Needs price history to define (prior 60-day fall), so unpriced events cannot be classified.</td>}
+        </tr>))}</tbody></table></div>
+    </Card>
+    <div className="callout" style={{ marginTop: 12 }}>
+      <b>Reading it.</b> {allOk ? "Under the evidence case every signal keeps its conclusion." : "Under the evidence case some conclusions change (see table)."} {bestPos.length ? <>Only in the all-buyout case does any buy signal become reliably profitable ({bestPos.map((r) => r.name).join(", ")}).</> : "No buy signal becomes reliably profitable in any scenario."}
+      {bustNeg ? <> The extreme "all bust" case pushes {bustNeg} buy signal{bustNeg > 1 ? "s" : ""} significantly negative, which strengthens rather than overturns "copying insider buys does not beat the market".</> : null}
+      {sell && sell.tipping?.share_needed != null && <> The CEO/CFO selling warning is the most sensitive result: under the evidence case it {sell.evidence?.verdict === "holds" ? "holds" : sell.evidence?.verdict} (t {tstat(sell.evidence?.t)}); if every vanished company had been bought out it {sell.bought_out?.verdict === "holds" ? "still holds" : sell.bought_out?.verdict} (t {tstat(sell.bought_out?.t)}). Erasing it would need {pct(sell.tipping.share_needed, 0, false)} of the unpriced sale events to be buyouts; only {pct(sell.actual_exit_share, 0, false)} of those companies stopped filing within the window at all.</>}
+      {" "}Limits: unpriced events are screened only on the filing's own price (≥ $3), not liquidity; the exit date is the last insider filing, an approximation.
+    </div>
+  </>);
 }

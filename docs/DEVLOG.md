@@ -71,3 +71,12 @@ ingest 5 min · signals 1 min · prices 25 min · insiders study 8.5 min · vali
 ## Process lessons
 - `pgrep`/`pkill -f` patterns are regexes: parentheses in `w.build(workers=1)` never matched, which left parallel fetchers running and let a waiter exit early. Match fixed substrings instead.
 - Every narrative sentence in the UI is generated from result files; hard-coded claims were removed twice.
+
+## Survivorship bounds (smartmoney/research/survivorship.py)
+- Exit table from all Form 3/4/5 rows: last filing per issuer; inactive if no filing in the final 365 days of SEC data.
+  Buyout signature: on one trans_date in the final 30 days, >= 3 insiders dispose common stock to zero via D/U and
+  >= 75% of that day's D/U rows end at zero (rejects BBBY's $0 director forfeitures; requiring price > 0 missed real mergers).
+- Unpriced events screened at filing vwap >= $3 (liquidity unknowable); BUY_DIP needs price history, so not assessable.
+- Scenarios add back only events whose company exited within 90 calendar days; others treated as MAR; tipping point covers the rest.
+- Result: all signals hold under the evidence case; SELL_CEO_CFO loses significance only if every exit was a buyout (tip 13.6% vs 5.4% actual exits).
+- Merged into results/insiders/summary.json["survivorship"]; shown on Methodology; available to the assistant via get_key_findings.

@@ -38,6 +38,8 @@ Historical Form 3/4/5 data comes from the SEC's own structured datasets (2009Q1�
 
 The full methodology, the quality funnel, survivorship accounting and the test report are on the **Methodology & Validation** page.
 
+**Survivorship bounds.** About a third of insider buy events are in companies with no free price history, mostly ones that later vanished. Their final insider filings show how they left: 2,093 show a buyout closing (several insiders' holdings going to zero on one day) and 3,017 stopped filing without one. The detector is checked on Twitter, Activision and Celgene (buyouts), Bed Bath & Beyond and Sears (bankruptcies) and Apple (still listed). Events whose company vanished within ~90 days are added back as all bought out (+30%), all bust (−100%), or the evidence case (buyouts +30%, other exits −30%, per Shumway 1997). Every conclusion holds in the evidence case. No buy signal turns reliably profitable unless every vanished company was a buyout. The CEO/CFO selling warning is the most sensitive: it holds in the evidence case (t −1.97) but not if every exit was a buyout. Run it with `python -m smartmoney.pipeline survivorship`.
+
 ## Quick start
 
 ```bash

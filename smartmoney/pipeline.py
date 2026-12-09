@@ -5,6 +5,7 @@
     python -m smartmoney.pipeline reference   # CIK<->ticker map, company metadata
     python -m smartmoney.pipeline prices      # daily prices for the insider universe + benchmarks
     python -m smartmoney.pipeline insiders    # events, signals, forward returns, research results
+    python -m smartmoney.pipeline survivorship # bounds for delisted / unpriced companies (also run by insiders)
     python -m smartmoney.pipeline ingest13f   # SEC 13F data sets -> data/processed/f13_holdings
     python -m smartmoney.pipeline build13f    # CUSIP mapping, manager classes, position changes
     python -m smartmoney.pipeline institutions  # 13F research results
@@ -73,6 +74,13 @@ def cmd_signals(args) -> None:
 def cmd_insiders(args) -> None:
     from .research import insider_study
     insider_study.run()
+    from .research import survivorship
+    survivorship.run()
+
+
+def cmd_survivorship(args) -> None:
+    from .research import survivorship
+    survivorship.run()
 
 
 def cmd_ingest13f(args) -> None:
@@ -124,7 +132,7 @@ def cmd_synthesis(args) -> None:
 
 def main() -> None:
     p = argparse.ArgumentParser()
-    p.add_argument("command", choices=["ingest", "signals", "reference", "prices", "insiders", "ingest13f", "build13f", "institutions", "wiki", "wsb", "stocktwits", "sentiment", "crowd", "synthesis", "all"])
+    p.add_argument("command", choices=["ingest", "signals", "reference", "prices", "insiders", "survivorship", "ingest13f", "build13f", "institutions", "wiki", "wsb", "stocktwits", "sentiment", "crowd", "synthesis", "all"])
     p.add_argument("--workers", type=int, default=3)
     a = p.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
