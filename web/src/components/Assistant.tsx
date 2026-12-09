@@ -50,8 +50,14 @@ async function getSignal(key: string) {
 }
 
 async function getFindings() {
-  const [ins, inst, crowd, syn, sent] = await Promise.all([...MODULES.map((m) => summary(m).catch(() => null)), fetchJson("/api/sentiment/summary").catch(() => null)]);
+  const [ins, inst, crowd, syn, sent, fair] = await Promise.all([...MODULES.map((m) => summary(m).catch(() => null)), fetchJson("/api/sentiment/summary").catch(() => null),
+    fetchJson("/api/fair/summary").catch(() => null)]);
   return {
+    fair_test: fair && { explanation: "Strictest test on the site (Scoreboard page): each stock vs ~similar stocks (size, value, momentum), false-discovery correction across all ideas, 2019+ check, net of trading and short-borrow costs.",
+      ideas_tested: fair.config?.family_size, benchmark_bias_check_random_stocks: fair.random_check,
+      signals: fair.signals.map((r: Json) => ({ source: r.source, signal: r.name, direction: r.direction, events: r.n_matched, vs_sp500_60d: r4(r.spy?.mean), vs_sp500_t: r4(r.spy?.t),
+        vs_similar_stocks_60d: r4(r.peer?.mean), vs_similar_t: r4(r.peer?.t), from_2019_60d: r4(r.out_of_sample?.mean), from_2019_t: r4(r.out_of_sample?.t),
+        after_costs_60d: r4(r.net?.mean), q_fdr: r4(r.q_bh), verdict: r.verdict })) },
     insiders: ins && { trades_parsed: ins.data_quality?.n_transactions, period: [ins.data_quality?.first_filing, ins.data_quality?.last_filing],
       lookahead_naive_day1_excess: r4(ins.lookahead?.naive_entry_mean_1d_excess), lookahead_proper_day1_excess: r4(ins.lookahead?.proper_entry_mean_1d_excess),
       buy_events: ins.coverage?.buy_events_total, buy_events_with_prices: ins.coverage?.buy_events_priced, ticker_mappings_rejected: ins.coverage?.symbol_status?.failed,
@@ -103,7 +109,7 @@ function tools(onStep: (s: string) => void) {
     { name: "get_signal", description: "Full statistics for ONE signal by key (from list_signals, e.g. BUY_CLUSTER, SELL_CEO_CFO, HF_CROWD_SELL, WIKI_SPIKE): definition, rationale, results by horizon, in/out-of-sample, placebo, portfolio alpha, yearly results.",
       inputSchema: { type: "object", properties: { key: { type: "string" } }, required: ["key"] },
       execute: async (a: Json) => { onStep(`Reading ${String(a.key)}…`); return getSignal(String(a.key)); } },
-    { name: "get_key_findings", description: "Dataset sizes, look-ahead diagnostic, survivorship bounds for delisted companies, known-answer checks (GameStop, Berkshire/Apple, WallStreetBets), the disagreement horse-race regression, lead-lag Granger results, data-source status and the sentiment model's validation scores.",
+    { name: "get_key_findings", description: "The fair test (verdict per signal vs similar stocks, luck-corrected, after costs), dataset sizes, look-ahead diagnostic, survivorship bounds for delisted companies, known-answer checks (GameStop, Berkshire/Apple, WallStreetBets), the disagreement horse-race regression, lead-lag Granger results, data-source status and the sentiment model's validation scores.",
       execute: async () => { onStep("Reading key findings…"); return getFindings(); } },
     { name: "get_company", description: "Radar data for one ticker: price, insider activity and signals, 13F holders, Wikipedia attention, Stocktwits sentiment and headlines. Only a few saved companies are available; an error lists them.",
       inputSchema: { type: "object", properties: { ticker: { type: "string" } }, required: ["ticker"] },

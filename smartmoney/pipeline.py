@@ -14,6 +14,8 @@
     python -m smartmoney.pipeline stocktwits  # author-labelled Stocktwits messages (sentiment validation set)
     python -m smartmoney.pipeline sentiment   # train + validate the sentiment model
     python -m smartmoney.pipeline crowd       # attention research results
+    python -m smartmoney.pipeline fundamentals  # point-in-time shares + book equity (SEC XBRL company facts)
+    python -m smartmoney.pipeline fair        # peer-group benchmarks + the site-wide fair test
     python -m smartmoney.pipeline synthesis   # disagreement engine, lead-lag, cross-source scoreboard
     python -m smartmoney.pipeline all
 """
@@ -125,6 +127,18 @@ def cmd_crowd(args) -> None:
     crowd_study.run()
 
 
+def cmd_fundamentals(args) -> None:
+    from .research.universe import symbol_ciks
+    from .sources import fundamentals
+    fundamentals.build(symbol_ciks().cik.tolist())
+
+
+def cmd_fair(args) -> None:
+    from .research import benchmarks, fair_test
+    benchmarks.build()
+    fair_test.run()
+
+
 def cmd_synthesis(args) -> None:
     from .research import synthesis
     synthesis.run()
@@ -132,12 +146,12 @@ def cmd_synthesis(args) -> None:
 
 def main() -> None:
     p = argparse.ArgumentParser()
-    p.add_argument("command", choices=["ingest", "signals", "reference", "prices", "insiders", "survivorship", "ingest13f", "build13f", "institutions", "wiki", "wsb", "stocktwits", "sentiment", "crowd", "synthesis", "all"])
+    p.add_argument("command", choices=["ingest", "signals", "reference", "prices", "insiders", "survivorship", "ingest13f", "build13f", "institutions", "wiki", "wsb", "stocktwits", "sentiment", "crowd", "synthesis", "fundamentals", "fair", "all"])
     p.add_argument("--workers", type=int, default=3)
     a = p.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     t = time.time()
-    steps = ["ingest", "signals", "reference", "prices", "insiders", "ingest13f", "build13f", "institutions", "wiki", "wsb", "crowd", "synthesis"] if a.command == "all" else [a.command]
+    steps = ["ingest", "signals", "reference", "prices", "insiders", "ingest13f", "build13f", "institutions", "wiki", "wsb", "crowd", "synthesis", "fundamentals", "fair"] if a.command == "all" else [a.command]
     for s in steps:
         globals()[f"cmd_{s}"](a)
     log.info("done in %.0fs", time.time() - t)

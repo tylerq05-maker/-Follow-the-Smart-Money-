@@ -60,6 +60,10 @@ MIN_PURCHASE_VALUE = 10_000     # USD; filters token / odd-lot purchases
 
 # Transaction costs (one-way, bps) by 20-day median dollar volume tier.
 COST_TIERS = [(5e7, 10.0), (5e6, 25.0), (0.0, 50.0)]
+# Annual stock-borrow fee for short positions by the same liquidity tiers. Most liquid
+# stocks borrow at general-collateral rates (~0.25-0.5%/yr); smaller, less liquid names
+# are far more often "special" (D'Avolio 2002; Geczy, Musto & Reed 2002).
+BORROW_TIERS = [(5e7, 0.005), (5e6, 0.02), (0.0, 0.06)]
 
 BENCHMARK = "SPY"
 SIZE_BENCHMARK = "IWM"

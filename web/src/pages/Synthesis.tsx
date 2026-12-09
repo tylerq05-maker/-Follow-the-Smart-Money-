@@ -238,10 +238,11 @@ export function PerfScoreboard() {
   return (
     <div className="fade">
       <PageHead kicker="Phase 5 · Synthesis" title="Which source of 'smart money' actually works?"
-        sub="Every signal from every source on identical terms: 60-day excess return vs SPY, out-of-sample (2019+), same-stock placebo, and net-of-cost Fama-French 5 + momentum alpha. A signal earns 'investable evidence' only if it survives both out-of-sample and factor adjustment in its hypothesised direction."
+        sub="Every signal from every source on identical terms. The fair test compares each stock with similar stocks (same size, value and momentum), corrects for testing many ideas at once, checks later years separately and subtracts realistic trading and borrowing costs."
         right={<Seg value={sortKey} onChange={setSortKey} options={[{ v: "oos_t_60", l: "Sort: OOS t" }, { v: "ff6_t", l: "FF6 t" }, { v: "placebo_p", l: "Placebo p" }]} />} />
-      <Card>
-        <div className="scroll" style={{ maxHeight: "none" }}><table className="t"><thead><tr><th>Source</th><th>Signal</th><th>Hypothesis</th><th className="r">n</th><th className="r">60d mean</th><th className="r">t</th><th className="r">OOS mean</th><th className="r">OOS t</th><th className="r">vs placebo</th><th className="r">placebo p</th><th className="r">FF6 α</th><th className="r">α t</th><th className="r">Net Sharpe</th><th>Verdict</th></tr></thead>
+      <FairTest />
+      <Card title="More diagnostics" desc="60-day excess return vs the S&P 500 (all events), out-of-sample (2019+), same-stock random-date placebo, and a daily portfolio's net-of-cost Fama-French 5 + momentum alpha. The screen on the right is the earlier, looser test; the fair test above is the stricter one.">
+        <div className="scroll" style={{ maxHeight: "none" }}><table className="t"><thead><tr><th>Source</th><th>Signal</th><th>Hypothesis</th><th className="r">n</th><th className="r">60d mean</th><th className="r">t</th><th className="r">OOS mean</th><th className="r">OOS t</th><th className="r">vs placebo</th><th className="r">placebo p</th><th className="r">FF6 α</th><th className="r">α t</th><th className="r">Net Sharpe</th><th>Earlier screen</th></tr></thead>
           <tbody>{rows.map((r) => { const d = r.direction || 1; return (
             <tr key={r.source + r.key}><td><span className="tag">{r.source}</span></td><td style={{ fontWeight: 600 }}>{r.name}</td><td>{dirLabel(r.direction)}</td>
               <td className="r num">{int(r.n)}</td><td className={`r num ${tone(r.mean_60 * d)}`}>{pct(r.mean_60, 2)}</td><td className="r num">{tstat(r.t_60)}</td>
@@ -251,6 +252,44 @@ export function PerfScoreboard() {
       </Card>
     </div>
   );
+}
+
+const FAIR_TONE: Record<string, string> = { "Robust edge": "pos", "Real, but costs eat it": "warn", "Fades out of sample": "warn",
+  "Weak: likely luck": "", "No evidence": "", "Opposite of the idea": "neg", "Too few events": "" };
+
+function FairTest() {
+  const f = useApi("/api/fair/summary");
+  if (f.error) return <div className="empty">Fair test not built yet. Run <code>python -m smartmoney.pipeline fair</code>.</div>;
+  if (!f.data) return <Loading h={300} />;
+  const F: Json = f.data, b = F.benchmark, rc = F.random_check;
+  const rows: Json[] = [...F.signals].sort((x, y) => (x.direction === 0 ? 1 : 0) - (y.direction === 0 ? 1 : 0)
+    || (x.q_bh ?? 1) - (y.q_bh ?? 1));
+  const robust = rows.filter((r) => r.verdict === "Robust edge");
+  const real = rows.filter((r) => r.q_bh != null && r.q_bh < 0.05 && Math.sign(r.peer.mean) === r.direction);
+  const cell = (x: Json, d: number) => x?.mean == null ? <td className="r dim">—</td> :
+    <td className="r num"><span className={tone(x.mean * (d || 1))}>{pct(x.mean, 2)}</span> <span className="dim">t {tstat(x.t)}</span></td>;
+  return (<>
+    <div className="grid g4">
+      <Stat label="Ideas tested together" value={int(F.config.family_size)} foot="every directional signal on the site, one family" />
+      <Stat label="Survive the luck correction" value={int(real.length)} cls={real.length ? "pos" : ""} foot="false-discovery rate 5%, right direction" />
+      <Stat label="Robust edge (all four tests)" value={int(robust.length)} cls={robust.length ? "pos" : ""} foot={robust.map((r) => r.name).join(", ") || "none"} />
+      <Stat label="Benchmark bias check" value={pct(rc.mean, 2)} cls={Math.abs(rc.t ?? 0) < 1.96 ? "pos" : "warn"}
+        foot={`${int(rc.n)} random stock-months vs their peers (t ${tstat(rc.t)}); should be ≈ 0`} />
+    </div>
+    <Card title="The fair test" desc={`60-day return measured three ways on the same events. "vs S&P 500" is the old comparison; "vs similar stocks" compares each stock with ~${int(b.stocks_per_group_median)} stocks of the same size, value and momentum, regrouped every month from ${b.first} using only data public at the time (${pct(b.share_with_book_equity, 0, false)} with book value; the rest matched on size and momentum). "After costs" is in the direction of the idea, net of round-trip trading costs and, for bearish ideas, the cost of borrowing shares to sell short. q is the false-discovery-adjusted p-value across all ${F.config.family_size} ideas.`}>
+      <div className="scroll" style={{ maxHeight: "none" }}><table className="t"><thead><tr>
+        <th>Source</th><th>Signal</th><th>Hypothesis</th><th className="r">Events</th><th className="r">vs S&P 500</th><th className="r">vs similar stocks</th>
+        <th className="r">2019+ only</th><th className="r">After costs</th><th className="r">q</th><th>Verdict</th></tr></thead>
+        <tbody>{rows.map((r) => (
+          <tr key={r.key}><td><span className="tag">{r.source}</span></td><td style={{ fontWeight: 600 }}>{r.name}</td><td>{dirLabel(r.direction)}</td>
+            <td className="r num">{int(r.n_matched)}<div className="dim" style={{ fontSize: 11 }}>{pct(r.coverage, 0, false)} matched</div></td>
+            {cell(r.spy, r.direction)}{cell(r.peer, r.direction)}{cell(r.out_of_sample, r.direction)}
+            <td className={`r num ${r.direction === 0 ? "dim" : tone(r.net.mean)}`}>{r.direction === 0 ? "—" : pct(r.net.mean, 2)}</td>
+            <td className="r num">{r.q_bh == null ? "—" : num(r.q_bh, 3)}</td>
+            <td><span className={`pill ${FAIR_TONE[r.verdict] ?? ""}`}>{r.verdict}</span></td></tr>))}</tbody></table></div>
+      <div className="dim" style={{ fontSize: 12, marginTop: 8 }}>Robust edge = right direction, q &lt; 0.05, same direction in 2019+, and positive after costs. Peer groups come from the stocks this project has prices for, so they share the dead-company gap measured on the Methodology page.</div>
+    </Card>
+  </>);
 }
 
 export { Heatmap };

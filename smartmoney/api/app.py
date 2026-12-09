@@ -52,6 +52,11 @@ def synthesis_result(name: str):
     return result(f"{name}.json", "synthesis")
 
 
+@app.get("/api/fair/summary")
+def fair_summary():
+    return result("summary.json", "fair")
+
+
 @app.get("/api/sentiment/summary")
 def sentiment_summary():
     return result("summary.json", "sentiment")
