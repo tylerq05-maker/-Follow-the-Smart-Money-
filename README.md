@@ -41,6 +41,18 @@ All figures are produced by `python -m smartmoney.pipeline insiders` and shown l
 * **Disagreement engine.** Holding all three groups' states fixed, insider buying has the strongest incremental association with later returns (+1.1% per 60 days, t = 2.1; out of sample t = 1.8). Insiders and institutions *agreeing* adds no edge.
 * **Who moves first?** Insiders cluster-buy after steep declines (about −22% excess over the prior 60 days). Hedge-fund crowd buys happen in stocks that lagged during the quarter, and they drift up only after the 13F is public.
 
+## Congress (STOCK Act) results
+
+* **Copying members of Congress does not work.** 8,495 House trade reports (2014–2026; 6,024 electronic reports parsed, 2,471 scanned paper filings skipped and counted) give 42,346 stock trades. Any member purchase returns −0.28% over 60 trading days vs SPY (t = −0.89, n = 11,142); against similar stocks and after costs, no Congress signal survives the site-wide luck correction (best: large purchases ≥ $50,001, "weak: likely luck", q = 0.17).
+* **Leadership, committee and cluster purchases add nothing**, and a member buy that follows a public insider buy is no stronger than one without (difference −0.13%, p = 0.78). Weighting by the disclosed amount (range midpoint) does not change any conclusion.
+* **Timing.** Members buy after a ~1.3% run-up in the prior 20 trading days; the median trade is public 28 days later (17% after the 45-day deadline), and nothing happens after the filing.
+* **Small, concentrated sample.** The top 5 traders account for 25% of purchase events. The Senate is not included: its disclosure site returns HTTP 403 to this environment.
+
+## Optional Bloomberg data
+
+`python -m smartmoney.pipeline bloomberg` writes Excel workbooks (no Python Bloomberg API) generated from the project's data:
+25 price workbooks covering 4,848 companies whose insider events have no free price history (±3 months around each event, total-return BDH plus SPY, Bloomberg IDs resolved from CUSIP or last ticker with a company-name check), and 50 news workbooks with daily story counts and news sentiment (optionally Twitter) for the 1,500 largest US stocks at each year-end. Refresh them on a Terminal, save into `data/bloomberg/prices/` or `data/bloomberg/news/`, and rerun the step. Bloomberg prices then replace the survivorship scenario guesses for those events, and news becomes the main crowd signal (Wikipedia remains the fallback). Switch with `SMARTMONEY_BLOOMBERG=auto|on|off`. Raw Bloomberg files are git-ignored; only computed results are committed.
+
 ## Methodology in one paragraph
 
 Historical Form 3/4/5 data comes from the SEC's own structured datasets (2009Q1–2026Q3, 2.2M open-market trades). Filings too recent for the bulk datasets are parsed live from EDGAR XML. Each trade is classified: grants, exercises, tax withholding, gifts, 10b5-1 plans, DRIP/ESPP purchases and offering purchases are separated from discretionary open-market trades, and every exclusion gets a reason code. Events are keyed on the **filing date**. Entry is the **close of the next trading day**, and every window feature uses only filings dated on or before the event. CIK→ticker mappings are verified against the prices insiders reported paying, which rejects 409 reused or wrong tickers. Returns are dividend-adjusted and measured against SPY over identical dates. Inference uses month-clustered standard errors, cluster bootstrap confidence intervals, Holm correction, a 200-draw same-stock random-date placebo, and calendar-time portfolios with tiered transaction costs regressed on FF5 + momentum (Newey-West). The sample is split in-sample (2012–2018) and out-of-sample (2019+).
@@ -62,7 +74,7 @@ uvicorn smartmoney.api.app:app --port 8000   # open http://localhost:8000
 
 For frontend development, run `npm run dev` in `web/`. It proxies `/api` to port 8000.
 
-Pipeline steps can be run individually: `ingest`, `signals`, `reference`, `prices`, `insiders`.
+Pipeline steps can be run individually: `ingest`, `signals`, `reference`, `prices`, `insiders`, `congress`, `reddit`, `bloomberg`, `crowd`, `synthesis`, `fair`.
 
 ## Layout
 
@@ -81,7 +93,7 @@ docs/DEVLOG.md  development log and decisions
 
 ## Data access in the build environment
 
-Reddit's API returns 403, PullPush refuses automated agents, and the Arctic Shift archive's post search times out, so no Reddit data is used. GDELT and Google Trends do not respond. Wikimedia throttles the shared IP (it now refuses every request with 429), and 79% of mapped companies' page views were fetched (2,463 of 3,108); the unfetched tail of Wikidata's arbitrary ordering is equal across exchanges, and `python -m smartmoney.pipeline wiki` resumes. Nothing is simulated in place of a missing source.
+Reddit's own API returns 403 and the Pushshift dumps are unreachable; Reddit posts come from the Arctic Shift archive (r/wallstreetbets, r/stocks, r/investing; posts only, comments are ~30x more numerous). The Senate's eFD site returns 403, so Congress covers the House only. GDELT and Google Trends do not respond. Wikimedia throttles the shared IP (it now refuses every request with 429), and 79% of mapped companies' page views were fetched (2,463 of 3,108); the unfetched tail of Wikidata's arbitrary ordering is equal across exchanges, and `python -m smartmoney.pipeline wiki` resumes. Nothing is simulated in place of a missing source.
 
 ## Limitations
 

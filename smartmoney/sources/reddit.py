@@ -37,7 +37,9 @@ COMMON = set("""A AI ALL AM AN ANY ARE AT BE BIG BY CAN CAR CAT CEO CFO DD DO EV
 GDP GO GOOD HAS HE HOLD HOME HOPE HUGE IPO IS IT ITS JOB KEY LIFE LOVE LOW MAN ME MOM MOON NEW NEXT NICE NOW OK ON ONE
 OPEN OR OUT PAY PLAY POST PUMP REAL RH RUN SAFE SAVE SEE SEC SELL SHE SO SUN TELL TIME TOO TWO UP US USA VERY WELL
 WIN WORK YOLO YOU ATH IMO FOMO FUD HODL OTC IRA ROTH TLDR EDIT LOL WTF GAIN GAINS PUT PUTS CALL CALLS BUY TA PE PT
-ALLY BOX CASH COST DOOR EYE FLY FOR GOLD HEAR JAN KIDS LAND MAIN MIND NICE ROCK SHIP SNOW TRUE WISH ZEN""".split())
+ALLY BOX CASH COST DOOR EYE FLY FOR GOLD HEAR JAN KIDS LAND MAIN MIND NICE ROCK SHIP SNOW TRUE WISH ZEN
+RSI PSA IV OTM ITM DTE EOW EOY YTD CPI FED FOMC PEG ROI ROE FCF EBIT COO CTO ML API USD EUR UK EU NYSE FDA IRS LLC
+OP FD GG ER AH PM BRO BULL BEAR RIP WSB TOS EDGE APP TECH PLAN PEAK PRO MAX LUV AWAY FIVE STAY BEST WELL""".split())
 CASHTAG = re.compile(r"\$([A-Za-z]{1,5}(?:\.[A-Za-z])?)\b")
 CAPS = re.compile(r"(?<![A-Za-z$])([A-Z]{2,5})(?![A-Za-z])")
 
@@ -127,7 +129,7 @@ def find_mentions(text: str, tickers: set, stems: dict) -> list[tuple[str, str]]
             continue
         if t in COMMON or len(t) <= 2:
             st = stems.get(t)
-            if st:
+            if isinstance(st, str) and st:
                 low = low if low is not None else text.lower()
                 if re.search(r"\b" + re.escape(st) + r"\b", low):
                     out[t] = "context"
@@ -140,7 +142,8 @@ def build_mentions() -> pd.DataFrame:
     """Post-level ticker mentions with model sentiment; then a daily per-ticker panel."""
     from ..research import sentiment
     u = universe()
-    tickers, stems = set(u.ticker), dict(zip(u.ticker, u.stem))
+    tickers = set(u.ticker)
+    stems = {t: s for t, s in zip(u.ticker, u.stem) if isinstance(s, str)}
     sym = dict(zip(u.ticker, u.yahoo_symbol))
     rows = []
     for sub in SUBS:

@@ -266,9 +266,11 @@ def run() -> None:
     for who in ("member", "spouse"):
         x = b[b.owners == who].sort_values("filing_date")
         x = x[apply_cooldown(x.filing_date, x.issuer_cik)]
-        cm = clustered_mean(x[f"exc_{E.PH}"].values, x["month"].values)
-        grid.append({"param": "owner", "value": who, "sample": "full", "n": cm["n"], "mean": E._f(cm["mean"]),
-                     "t": E._f(cm["t"])})
+        for sample in ("in_sample", "out_of_sample"):
+            y = x[x["sample"] == sample]
+            cm = clustered_mean(y[f"exc_{E.PH}"].values, y["month"].values)
+            grid.append({"param": "owner_only", "value": who, "sample": sample, "n": cm["n"], "mean": E._f(cm["mean"]),
+                         "t": E._f(cm["t"])})
     weighted = weighted_tables(se, placebo)
     pw = {k: v["full"][str(E.PH)].get("t") for k, v in weighted.items()}
     for k, t in pw.items():  # one-sided direction-aware p for Holm on the weighted primary test
