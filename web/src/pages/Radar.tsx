@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { Json, fetchJson, useApi } from "../api";
+import { Json, STATIC, fetchJson, useApi } from "../api";
 import Chart, { C, axis } from "../components/Chart";
 import { Card, ErrorBox, Loading, PageHead, Section, Seg } from "../components/ui";
 import { int, isNum, num, pct, tone, usd, usdShort } from "../format";
@@ -45,7 +45,7 @@ export default function Radar() {
         sub={!ticker ? "One view of what insiders, institutions and the crowd are doing — with the evidence, the disagreements and what is missing." : undefined}
         right={<Search />} />
       {!ticker && (
-        <Card title="Popular" desc="Insider history from SEC bulk data since 2009, plus Form 4 filings fetched live from EDGAR.">
+        <Card title="Popular" desc={STATIC ? "This shared version contains saved snapshots of these companies. Searching any ticker live needs the project's server." : "Insider history from SEC bulk data since 2009, plus Form 4 filings fetched live from EDGAR."}>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>{POPULAR.map((t) => <Link key={t} to={`/radar/${t}`} className="pill mono" style={{ padding: "6px 12px" }}>{t}</Link>)}</div>
         </Card>)}
       {ticker && r.loading && <><Loading h={120} /><div style={{ height: 14 }} /><Loading h={340} /><div className="dim" style={{ marginTop: 8 }}>Fetching the latest Form 4 filings from EDGAR…</div></>}

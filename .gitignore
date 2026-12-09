@@ -21,3 +21,4 @@ web/node_modules/
 web/dist/
 *.log
 web/tsconfig.tsbuildinfo
+web/dist-static/

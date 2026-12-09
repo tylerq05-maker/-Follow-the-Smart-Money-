@@ -103,3 +103,4 @@ select.sel { background: var(--panel); color: var(--text); border: 1px solid var
 .legend-row { display: flex; gap: 14px; flex-wrap: wrap; color: var(--text-2); font-size: 11.5px; }
 .legend-row i { display: inline-block; width: 10px; height: 2px; vertical-align: middle; margin-right: 5px; }
 code { font-family: var(--mono); font-size: 12px; background: var(--bg-2); padding: 1px 5px; border-radius: 3px; border: 1px solid var(--line); }
+.t td:first-child { white-space: normal; min-width: 120px; }
