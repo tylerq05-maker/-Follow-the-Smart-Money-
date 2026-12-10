@@ -117,7 +117,9 @@ export default function Overview() {
               </Card>
               <Card title="Research roadmap">
                 {[["Corporate insiders", "Form 4", "Complete", "live"], ["Institutions", "Form 13F", "Complete", "live"], ["Wikipedia attention", "Crowd", "Complete", "live"],
-                  ["Reddit", "Crowd", "Blocked (API 403)", ""], ["News · Google Trends", "Crowd", "Blocked (unreachable)", ""],
+                  ["Reddit (per-ticker)", "Crowd", "Complete", "live"], ["Congress (House PTRs)", "STOCK Act", "Complete", "live"],
+                  ["Senate PTRs", "STOCK Act", "Blocked (403)", ""], ["Bloomberg news · delisted prices", "Optional", "Templates ready", "gold"],
+                  ["Google Trends", "Crowd", "Blocked (unreachable)", ""],
                   ["Disagreement · Lead-lag", "Synthesis", "Complete", "live"], ["AI summaries", "Phase 6", "Needs API key", ""]].map(([a, b, c, t]) => (
                   <div key={a} style={{ display: "flex", justifyContent: "space-between", padding: "6px 0", borderBottom: "1px solid var(--line)" }}>
                     <span>{a} <span className="dim">· {b}</span></span><span className={`tag ${t}`}>{c}</span></div>))}

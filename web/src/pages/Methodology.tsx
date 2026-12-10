@@ -107,6 +107,16 @@ export default function Methodology() {
 
       <FairMethod />
       <InstMethod />
+      <Section title="Optional Bloomberg data · how it plugs in">
+        <Card desc="The pipeline runs on free sources by default. Bloomberg is used only when refreshed workbooks are present (switch SMARTMONEY_BLOOMBERG = auto / on / off).">
+          <div className="muted" style={{ fontSize: 13 }}>
+            <p><b>Delisted prices.</b> <span className="mono">python -m smartmoney.pipeline bloomberg</span> writes Excel workbooks (200 issuers each) listing every company whose insider events have no free price history, with the exact ±3-month windows to pull. Each company is resolved to a Bloomberg global ID from its CUSIP (or last ticker), Bloomberg's company name is pulled alongside so a lookup that lands on a different company is rejected, and BDH formulas fetch total-return prices plus SPY over the same dates. Saved back into <span className="mono">data/bloomberg/prices/</span>, they become ordinary price series; those events are then measured instead of bounded by the survivorship scenarios, and horizons beyond the pulled window are left missing rather than guessed.{d.survivorship?.bloomberg_priced ? ` Currently priced from Bloomberg: ${d.survivorship.bloomberg_priced.issuers} companies, ${d.survivorship.bloomberg_priced.events} events.` : ""}</p>
+            <p style={{ marginTop: 8 }}><b>News and sentiment.</b> A second set of workbooks pulls daily story counts and news sentiment (optionally Twitter) for the 1,500 largest US stocks at each year-end, kept point-in-time so delisted names stay in. A day's value is treated as public the next day. When present it replaces Wikipedia as the main crowd-attention measure; Wikipedia remains the fallback.</p>
+            <p style={{ marginTop: 8 }} className="dim">Raw Bloomberg files are licensed data: <span className="mono">data/bloomberg/</span> is git-ignored and only computed results are published.</p>
+          </div>
+        </Card>
+      </Section>
+
       <Section title="Independent re-parse of original filings">
         {V?.xml_vs_bulk ? (
           <div className="grid g4">

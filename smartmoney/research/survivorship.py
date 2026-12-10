@@ -147,6 +147,10 @@ def run() -> dict:
                         "bust_excess": BUST, "other_exit_excess": OTHER_EXIT, "horizon": PH,
                         "sec_data_end": str(sec_end.date()), "matured_by": str(matured_by.date())},
         "unpriced_issuers": {k: int(v) for k, v in unp.exit.value_counts().items()},
+        # Events priced from refreshed Bloomberg workbooks are observed, not bounded; 0 without Bloomberg files.
+        "bloomberg_priced": {"events": int(ev.yahoo_symbol.fillna("").str.startswith("BBG-").sum()),
+                             "issuers": int(ev.loc[ev.yahoo_symbol.fillna("").str.startswith("BBG-"), "issuer_cik"].nunique()),
+                             "switch": config.BLOOMBERG},
         "priced_issuers": {k: int(v) for k, v in ex[~ex.unpriced.fillna(False).astype(bool)
                                                     & ex.index.isin(ev[ev.has_price].issuer_cik)].exit.value_counts().items()},
         "validation": [{"case": k, "expected": e, "detected": (exits.loc[c, "exit"] if c in exits.index else "absent"),

@@ -90,7 +90,8 @@ def reconcile_symbols(ref: pd.DataFrame) -> pd.DataFrame:
     rec = ref.merge(pd.DataFrame(rows), on="issuer_cik", how="left")
     rec["usable"] = (rec.status == "verified") | ((rec.status == "insufficient")
                                                   & rec.symbol_method.str.startswith("sec_current"))
-    return rec
+    from ..sources import bloomberg_prices  # optional: Bloomberg series for issuers with no free prices
+    return bloomberg_prices.apply_to_reconciliation(rec)
 
 
 # ------------------------------------------------------------ pass 1: returns
@@ -120,6 +121,8 @@ def attach_returns(events: pd.DataFrame, rec: pd.DataFrame, spy: R.Series, iwm: 
     # Reported prices far from the market close (typos, private deals) or absurd sizes.
     dev = (ev["vwap"] / ev["raw_close_sig"] - 1).abs()
     ev["plausible"] = (dev <= 0.5) & (ev["value"] <= np.maximum(5e9, 250 * ev["med_dvol20"].fillna(0)))
+    from ..sources import bloomberg_prices
+    ev = bloomberg_prices.mask_windows(ev)
     ev["month"] = ev["filing_date"].dt.to_period("M").astype(str)
     ev["sample"] = np.where(ev.filing_date <= pd.Timestamp(config.IN_SAMPLE_END), "in_sample", "out_of_sample")
     return ev
@@ -208,10 +211,12 @@ def pass_two(se: pd.DataFrame, buy_events: pd.DataFrame, spy: R.Series):
         # portfolio holding rows: returns on days e0+1 .. e0+PORT_HOLD
         dr = np.concatenate([[np.nan], s.adj[1:] / s.adj[:-1] - 1])
         cost = _cost_bps(sub["med_dvol20"].values)
+        wt = sub["weight"].values if "weight" in sub else np.ones(len(sub))  # optional position weights
         for k, (e, sc, c) in enumerate(zip(e0, sub["signal"].values, cost)):
             j = np.arange(e + 1, min(e + 1 + PORT_HOLD, len(s.dates)))
             if len(j):
-                port.append(pd.DataFrame({"date": s.dates[j], "sym": sym, "ret": dr[j], "signal": sc, "cost": c}))
+                port.append(pd.DataFrame({"date": s.dates[j], "sym": sym, "ret": dr[j], "signal": sc, "cost": c,
+                                          "wt": wt[k]}))
         # placebo: random pseudo-filing days for the SAME stock
         n = len(s.dates)
         med = pd.Series(s.dvol).rolling(20, min_periods=10).median().values
@@ -278,8 +283,10 @@ def portfolios(port: pd.DataFrame, spy: R.Series, iwm: R.Series, ff: pd.DataFram
         g = g.dropna(subset=["ret"]).drop_duplicates(["date", "sym"])
         g = g[g.date.isin(cidx)]
         g["ci"] = g["date"].map(cidx).astype(int)
-        nt = g.groupby("ci")["sym"].transform("size")
-        g["w"] = 1.0 / nt
+        if "wt" in g and g["wt"].nunique() > 1:  # weighted book (e.g. by disclosed dollar amount)
+            g["w"] = g["wt"] / g.groupby("ci")["wt"].transform("sum")
+        else:
+            g["w"] = 1.0 / g.groupby("ci")["sym"].transform("size")
         prev = g[["sym", "ci", "w"]].assign(ci=g["ci"] + 1).rename(columns={"w": "w_prev"})
         cur = g.merge(prev, on=["sym", "ci"], how="left").fillna({"w_prev": 0.0})
         trade = (cur["w"] - cur["w_prev"]).abs() * cur["cost"] / 1e4
@@ -288,7 +295,7 @@ def portfolios(port: pd.DataFrame, spy: R.Series, iwm: R.Series, ff: pd.DataFram
         exits = exits.merge(g[["sym", "cost"]].drop_duplicates("sym"), on="sym", how="left")
         cost_t = trade.groupby(cur["ci"]).sum().add(
             (exits["w_prev"] * exits["cost"] / 1e4).groupby(exits["ci"]).sum(), fill_value=0)
-        gross = g.groupby("ci")["ret"].mean()
+        gross = (g["ret"] * g["w"]).groupby(g["ci"]).sum()
         nh = g.groupby("ci").size()
         idx = pd.to_datetime(cal)
         gross = gross.reindex(range(len(cal)))

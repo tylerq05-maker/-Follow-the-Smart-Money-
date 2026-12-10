@@ -62,6 +62,13 @@ def sentiment_summary():
     return result("summary.json", "sentiment")
 
 
+@app.get("/api/congress/{name}")
+def congress_result(name: str):
+    if name not in {"summary", "paths", "curves"}:
+        raise HTTPException(404, "unknown result")
+    return result(f"{name}.json", "congress")
+
+
 @app.get("/api/crowd/{name}")
 def crowd_result(name: str):
     if name not in {"summary", "paths", "curves"}:

@@ -24,7 +24,7 @@ export default function Crowd() {
   return (
     <div className="fade">
       <PageHead kicker="Phase 3 · The crowd · Wikipedia attention" title="Does crowd attention predict returns?"
-        sub="Daily English-Wikipedia page views for every NYSE/Nasdaq company with an article, 2016 onward. Attention is not sentiment: a spike says people are looking, not that they are buying — so the generic spike signal has no assumed direction and is tested two-sided."
+        sub={`Main attention signal: ${d.main_crowd_signal === "bloomberg_news" ? "Bloomberg daily news story counts (Wikipedia is the fallback)" : "daily English-Wikipedia page views for every NYSE/Nasdaq company with an article, 2016 onward (Bloomberg news replaces it automatically when its workbooks are loaded)"}; per-ticker Reddit mentions alongside. Attention is not sentiment: a spike says people are looking, not that they are buying, so generic spike signals have no assumed direction and are tested two-sided.`}
         right={<Seg value={sample} options={SAMPLES} onChange={setSample} />} />
       <div className="grid g4">
         <Stat label="Companies with page views" value={int(cov.tickers_downloaded)} foot={`of ${int(cov.wikidata_mappings)} Wikidata links · ${int(cov.tickers_with_events)} ever cross a threshold`} />
@@ -43,6 +43,7 @@ export default function Crowd() {
       </Section>
 
       <Section title="Known answer · GameStop, January 2021"><GmeChart k={d.known_answers.gme_2021} /></Section>
+      {d.reddit && d.reddit.status !== "not built" && <RedditSection r={d.reddit} />}
       {d.wsb && <WsbSection w={d.wsb} />}
       <SentimentSection />
 
@@ -106,7 +107,7 @@ function WsbSection({ w }: { w: Json }) {
   }), [w]);
   const g = w.granger_p;
   return (
-    <Section title="Retail frenzy index · r/wallstreetbets daily activity">
+    <Section title="Market context · r/wallstreetbets activity (whole subreddit)">
       <div className="grid g3">
         <Card title="Comments per day on r/wallstreetbets" className="span2"
           desc={`${w.first} → ${w.last}, from the Arctic Shift Reddit archive (weekly average, log scale). Peak: ${int(w.known_answer.peak_comments)} comments on ${w.known_answer.peak_day}, ${num(w.known_answer.ratio, 0)}x the 60-day median — the same day GameStop's Wikipedia views peaked.`}>
@@ -185,6 +186,37 @@ function SentimentSection() {
             <span className={`pill ${e.label === "Bullish" ? "pos" : "neg"}`} style={{ marginRight: 8 }}>author: {e.label}</span>
             <span className="dim mono" style={{ marginRight: 8 }}>model {pct(e.model_bullish_prob, 0, false)} bullish</span><span className="muted">{e.text}</span></div>)}
           <div className="dim" style={{ fontSize: 11.5, marginTop: 10 }}>{S.limitations.join(" ")}</div>
+        </Card>
+      </div>
+    </Section>
+  );
+}
+
+
+function RedditSection({ r }: { r: Json }) {
+  const g = r.gme_2021;
+  const option = useMemo(() => g ? ({
+    grid: { left: 54, right: 16, top: 20, bottom: 30 },
+    tooltip: { trigger: "axis" },
+    xAxis: { type: "category", data: g.series.map((x: Json) => x.date), ...axis({ splitLine: { show: false } }) },
+    yAxis: { type: "value", ...axis() },
+    series: [{ type: "bar", data: g.series.map((x: Json) => x.mentions), itemStyle: { color: C.violet } }],
+  }) : null, [g]);
+  const v = r.validation_stocktwits, a = r.validation_agreement ?? {};
+  return (
+    <Section title="Reddit · per-ticker mentions and sentiment">
+      <div className="grid g3">
+        <Card title="GameStop posts per day (known answer)" className="span2"
+          desc={g ? `Posts mentioning GME across r/wallstreetbets, r/stocks and r/investing. Peak ${int(g.peak_mentions)} on ${g.peak_day}, ${num(g.ratio, 0)}x its 60-day median.` : "GME not found in the cached months."}>
+          {option ? <Chart option={option} height={240} /> : <div className="empty">No data.</div>}
+        </Card>
+        <Card title="Coverage and rules" desc={`${r.first} → ${r.last} · ${int(r.tickers)} tickers · ${int(r.mentions)} ticker-posts · ${int(r.spike_days)} spike days`}>
+          <div className="muted" style={{ fontSize: 12.5 }}>{r.rules}</div>
+          <div className="dim" style={{ marginTop: 8, fontSize: 12 }}>Matched as: {Object.entries(r.by_rule as Record<string, number>).map(([k, n]) => `${k} ${int(n)}`).join(" · ")}</div>
+        </Card>
+        <Card title="Sentiment validation" desc="The post classifier is graded on Stocktwits posts whose authors tagged them Bullish or Bearish (held-out test set).">
+          {v ? <div className="kv"><dt>Accuracy</dt><dd>{pct(v.accuracy, 1, false)}</dd><dt>Balanced accuracy</dt><dd>{pct(v.balanced_accuracy, 1, false)}</dd><dt>Macro F1</dt><dd>{num(v.macro_f1, 2)}</dd><dt>Test posts</dt><dd>{int(v.n)}</dd></div> : <div className="empty">Not built.</div>}
+          <div className="dim" style={{ marginTop: 8, fontSize: 12 }}>{a.spearman != null ? `Reddit vs Stocktwits bullishness, same tickers and weeks: Spearman ${num(a.spearman, 2)} across ${int(a.tickers)} tickers (p ${num(a.p, 3)}). ` : a.note ? `${a.note}. ` : ""}{r.validation_note}</div>
         </Card>
       </div>
     </Section>

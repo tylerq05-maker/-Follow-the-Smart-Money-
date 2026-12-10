@@ -81,16 +81,25 @@ def build_panel() -> pd.DataFrame:
     st["ins_state"] = np.where((buy_v >= 50_000) & (buy_v >= sell_v), "buying",
                                np.where((sell_v >= 1_000_000) & (buy_v == 0), "selling", "neutral"))
 
+    # Crowd attention: Bloomberg daily story counts when refreshed workbooks are present (public d+1), else
+    # Wikipedia page views. Prior-level thresholds below are ratios, so both series use the same rule.
+    from ..sources import bloomberg_news
+    news = bloomberg_news.load()
     wm = wikipedia.ticker_articles().set_index("ticker")
     ticker_of = st.yahoo_symbol.str.replace("-", ".")
     att = np.full(len(st), np.nan)
+    src = np.full(len(st), "", dtype=object)
     for t, idx in st.assign(t=ticker_of).groupby("t").indices.items():
-        if t not in wm.index:
-            continue
-        v = wikipedia.load(t)
-        if v is None or len(v) < 300:
-            continue
-        s = v.set_index("date")["views"].asfreq("D").fillna(0)
+        s = bloomberg_news.attention_series(t.replace(".", "-"), news)
+        kind, floor = "bloomberg_news", 2.0
+        if s is None:
+            if t not in wm.index:
+                continue
+            v = wikipedia.load(t)
+            if v is None or len(v) < 300:
+                continue
+            s, kind, floor = v.set_index("date")["views"].asfreq("D").fillna(0), "wikipedia", 50
+        src[idx] = kind
         cs = np.concatenate([[0.0], np.cumsum(s.values)])
         dates = s.index.values.astype("datetime64[D]")
         D = st.filing_date.values[idx].astype("datetime64[D]")
@@ -98,9 +107,10 @@ def build_panel() -> pd.DataFrame:
         c0 = np.searchsorted(dates, D - np.timedelta64(212, "D"))
         recent = (cs[b] - cs[a]) / np.maximum(b - a, 1)
         prior = (cs[a] - cs[c0]) / np.maximum(a - c0, 1)
-        ok = (a - c0 >= 150) & (prior > 50)
+        ok = (a - c0 >= 150) & (prior > floor)
         att[idx] = np.where(ok, recent / np.where(prior > 0, prior, np.nan), np.nan)
     st["attention_ratio"] = att
+    st["attention_source"] = src
     st["crowd_state"] = np.where(np.isnan(att), "n/a", np.where(att >= 1.5, "high", np.where(att <= 0.67, "low", "normal")))
     return st
 
@@ -195,6 +205,12 @@ def event_time_profiles(spy: R.Series) -> dict:
         ("hf_crowd_buy_vs_quarter", inst[inst.signal == "HF_CROWD_BUY"], "period", (-63, 100), "quarter end (13F public ≈ day +31)"),
         ("wiki_spike", crowd[crowd.signal == "WIKI_SPIKE"], "day", (-20, 40), "attention spike day"),
     ]
+    cp = config.PROCESSED / "congress_signal_events.parquet"
+    if cp.exists():
+        cg = pd.read_parquet(cp, columns=["signal", "yahoo_symbol", "filing_date", "trade_date"])
+        cb = cg[cg.signal == "CONG_BUY"]
+        specs += [("congress_buy_vs_filing", cb, "filing_date", (-60, 60), "PTR filing date (public)"),
+                  ("congress_buy_vs_trade", cb, "trade_date", (-60, 60), "member's trade date (public ≈ day +20)")]
     rng = np.random.default_rng(0)
     for key, ev, col, (lo, hi), label in specs:
         ev = ev.sample(min(len(ev), 4000), random_state=1) if len(ev) > 4000 else ev
@@ -283,7 +299,8 @@ def attention_return_leadlag(spy: R.Series, max_stocks: int = 800, lags: int = 1
 def scoreboard() -> list[dict]:
     """Every signal from every source on one table."""
     rows = []
-    for mod, label in (("insiders", "Insiders"), ("institutions", "Institutions"), ("crowd", "Crowd"), ("synthesis", "Combined")):
+    for mod, label in (("insiders", "Insiders"), ("institutions", "Institutions"), ("crowd", "Crowd"), ("congress", "Congress"),
+                       ("synthesis", "Combined")):
         p = config.RESULTS / mod / "summary.json"
         if not p.exists():
             continue
@@ -321,7 +338,8 @@ def run() -> None:
                    "min_price": config.MIN_PRICE, "min_median_dollar_volume": config.MIN_MEDIAN_DOLLAR_VOLUME,
                    "state_rules": {"insiders": "buying: >= $50k discretionary purchases filed in prior 90d and >= sales; selling: >= $1M discretionary sales, no purchases",
                                    "institutions": "accumulating: net >= 3 concentrated managers buying or top breadth decile; distributing: mirror",
-                                   "crowd": "Wikipedia views prior 30d vs prior 182d: high >= 1.5x, low <= 0.67x"}},
+                                   "crowd": ("Bloomberg daily stories" if (p.attention_source == "bloomberg_news").any()
+                                             else "Wikipedia views") + " prior 30d vs prior 182d: high >= 1.5x, low <= 0.67x"}},
         "panel": {"n": int(len(p)), "n_with_crowd": int((p.crowd_state != "n/a").sum()),
                   "state_counts": {c: p[c].value_counts().to_dict() for c in ("ins_state", "inst_state", "crowd_state")}},
         "signals": [{"key": s.key, "name": s.name, "direction": s.direction, "definition": s.definition, "rationale": s.rationale} for s in COMBOS],

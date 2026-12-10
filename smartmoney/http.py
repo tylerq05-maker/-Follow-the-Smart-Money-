@@ -9,7 +9,7 @@ import requests
 
 from . import config
 
-_RATE = {"sec.gov": config.SEC_MAX_RPS}
+_RATE = {"sec.gov": config.SEC_MAX_RPS, "photon-reddit.com": 2.0}  # Arctic Shift: be gentle
 
 
 class _Limiter:

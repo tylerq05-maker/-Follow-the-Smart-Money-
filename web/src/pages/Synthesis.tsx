@@ -149,6 +149,8 @@ export function LeadLag() {
         {P.insider_ceo_cfo_sale && <Profile p={P.insider_ceo_cfo_sale} title="Around discretionary CEO/CFO sales" note="The post-filing path tests whether the market under-reacts to discretionary executive selling." />}
         {P.hf_crowd_buy_vs_quarter && <Profile p={P.hf_crowd_buy_vs_quarter} title="Hedge-fund crowd buying, anchored at QUARTER END" note="Days −63…0 are the quarter in which funds bought; the 13F becomes public ~31 trading days later. Only moves after that marker were available to someone copying the filing." marker={31} />}
         {P.wiki_spike && <Profile p={P.wiki_spike} title="Around Wikipedia attention spikes" note="Movement before day 0 means prices moved before attention spiked." />}
+        {P.congress_buy_vs_trade && <Profile p={P.congress_buy_vs_trade} title="Congress purchases, anchored at the TRADE date" note="Day 0 is when the member traded; the report becomes public about 20 trading days later. Moves before that are not available to anyone copying the disclosure." marker={20} />}
+        {P.congress_buy_vs_filing && <Profile p={P.congress_buy_vs_filing} title="Congress purchases, anchored at the FILING date" note="Day 0 is the day the trade became public. Drift after day 0 is what a copier could capture." />}
       </div>
       {P.attention_around_insider_clusters && <Section title="Does the crowd notice insider buying?">
         <AttentionProfile p={P.attention_around_insider_clusters} />

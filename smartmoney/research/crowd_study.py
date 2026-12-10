@@ -49,7 +49,78 @@ SIGNALS: list[Signal] = [
            "28-day average views >= 2x the prior 182-day average, with >= 500 views/day.",
            "Rising retail attention creates short-run buying pressure (Da, Engelberg & Gao 2011).", _T),
 ]
+REDDIT_RATIO, REDDIT_MIN, REDDIT_AUTHORS, REDDIT_BASE = 8.0, 10, 5, 60
+BULL_HI, BULL_LO, MIN_SCORED = 0.70, 0.40, 5
+NEWS_RATIO, NEWS_MIN, NEWS_SENT = 3.0, 5, 0.25
+SIGNALS += [
+    Signal("REDDIT_SPIKE", "Reddit mention spike", 0, "attention", "reddit",
+           f"Daily posts mentioning the ticker in the downloaded subreddits (r/wallstreetbets, r/stocks; r/investing only if fully downloaded) >= {REDDIT_RATIO:.0f}x the "
+           f"median of the prior {REDDIT_BASE} days, with >= {REDDIT_MIN} posts from >= {REDDIT_AUTHORS} different authors. "
+           "No direction assumed.", "Retail attention surges; does price follow or reverse?", _T),
+    Signal("REDDIT_SPIKE_BULL", "Reddit spike, bullish posts", 1, "attention", "reddit",
+           f"Reddit spike where the sentiment model's mean bullish probability over >= {MIN_SCORED} single-ticker posts "
+           f"is >= {BULL_HI}. Tests 'the crowd is right'.", "Wisdom of crowds (Chen et al. 2014 on Seeking Alpha).", _T),
+    Signal("REDDIT_SPIKE_BEAR", "Reddit spike, bearish posts", -1, "attention", "reddit",
+           f"Reddit spike with mean bullish probability <= {BULL_LO}.", "If the crowd is informed, bearish surges precede declines.", _T),
+    Signal("NEWS_SPIKE", "News story spike (Bloomberg)", 0, "attention", "news",
+           f"Bloomberg daily story count >= {NEWS_RATIO:.0f}x its prior 60-day median and >= {NEWS_MIN} stories. "
+           "Only when Bloomberg workbooks are present.", "News attention, measured directly.", _T),
+    Signal("NEWS_POSITIVE", "Positive news spike (Bloomberg)", 1, "attention", "news",
+           f"News spike with Bloomberg daily average sentiment >= {NEWS_SENT}.", "Good news drifts (Tetlock 2007).", _T),
+    Signal("NEWS_NEGATIVE", "Negative news spike (Bloomberg)", -1, "attention", "news",
+           f"News spike with Bloomberg daily average sentiment <= -{NEWS_SENT}.", "Bad news is under-reacted to.", _T),
+]
 REGISTRY = {s.key: s for s in SIGNALS}
+
+
+def _spikes(daily: pd.DataFrame, value: str, ratio: float, minimum: float, base_days: int, extra=None) -> pd.DataFrame:
+    """Spike days per symbol from a sparse daily panel (missing days = 0)."""
+    rows = []
+    for sym, g in daily.groupby("yahoo_symbol"):
+        s = g.set_index("date")[value].asfreq("D").fillna(0)
+        if len(s) < base_days:
+            continue
+        base = s.shift(1).rolling(base_days, min_periods=base_days // 2).median()
+        r = s / base.clip(lower=1)
+        hit = (r >= ratio) & (s >= minimum)
+        if extra is not None:
+            hit &= extra(g.set_index("date").reindex(s.index))
+        d = s.index[hit.fillna(False).values]
+        if len(d):
+            gi = g.set_index("date").reindex(d)
+            rows.append(pd.DataFrame({"yahoo_symbol": sym, "day": d, "views": s[d].values, "ratio": r[d].values,
+                                      "baseline": base[d].values, **{c: gi[c].values for c in gi.columns
+                                                                    if c in ("bull_prob", "n_scored", "sentiment", "authors")}}))
+    return pd.concat(rows, ignore_index=True) if rows else pd.DataFrame()
+
+
+def _with_ids(ev: pd.DataFrame) -> pd.DataFrame:
+    from .universe import symbol_ciks
+    cik = symbol_ciks().set_index("yahoo_symbol")["cik"]
+    ev["ticker"] = ev.yahoo_symbol.str.replace("-", ".")
+    ev["filing_date"] = ev["day"] + pd.Timedelta(days=1)  # day d is public after d ends
+    ev["issuer_cik"] = ev.yahoo_symbol.map(cik).fillna(-1).astype("int64")
+    ev.loc[ev.issuer_cik < 0, "issuer_cik"] = -ev.loc[ev.issuer_cik < 0, "ticker"].map(lambda x: abs(hash(x)) % 10 ** 9)
+    return ev
+
+
+def reddit_events() -> pd.DataFrame:
+    from ..sources import reddit
+    if not reddit.DAILY_PATH.exists():
+        return pd.DataFrame()
+    d = pd.read_parquet(reddit.DAILY_PATH)
+    ev = _spikes(d, "mentions", REDDIT_RATIO, REDDIT_MIN, REDDIT_BASE,
+                 extra=lambda x: x["authors"].fillna(0) >= REDDIT_AUTHORS)
+    return _with_ids(ev.assign(kind="reddit_spike", source="reddit")) if len(ev) else ev
+
+
+def news_events() -> pd.DataFrame:
+    from ..sources import bloomberg_news
+    n = bloomberg_news.load()
+    if n is None or n.empty:
+        return pd.DataFrame()
+    ev = _spikes(n, "stories", NEWS_RATIO, NEWS_MIN, 60)
+    return _with_ids(ev.assign(kind="news_spike", source="news")) if len(ev) else ev
 
 
 def attention_events() -> pd.DataFrame:
@@ -81,8 +152,19 @@ def attention_events() -> pd.DataFrame:
 
 
 def build_signals(ev: pd.DataFrame) -> pd.DataFrame:
-    e = ev[ev.investable & (ev.filing_date >= "2016-01-01")]
+    src = ev["source"] if "source" in ev else pd.Series("wiki", index=ev.index)
     out = []
+    o = ev[ev.investable & (ev.filing_date >= pd.Timestamp(config.EVENT_START)) & (src != "wiki")]
+    rs, ns = o[o.kind == "reddit_spike"], o[o.kind == "news_spike"]
+    scored = rs.n_scored.fillna(0) >= MIN_SCORED if len(rs) else pd.Series(dtype=bool)
+    for key, d in (("REDDIT_SPIKE", rs), ("REDDIT_SPIKE_BULL", rs[scored & (rs.bull_prob >= BULL_HI)] if len(rs) else rs),
+                   ("REDDIT_SPIKE_BEAR", rs[scored & (rs.bull_prob <= BULL_LO)] if len(rs) else rs),
+                   ("NEWS_SPIKE", ns), ("NEWS_POSITIVE", ns[ns.sentiment >= NEWS_SENT] if len(ns) else ns),
+                   ("NEWS_NEGATIVE", ns[ns.sentiment <= -NEWS_SENT] if len(ns) else ns)):
+        if len(d):
+            d = d.sort_values("filing_date")
+            out.append(d[apply_cooldown(d["filing_date"], d["issuer_cik"])].assign(signal=key))
+    e = ev[ev.investable & (ev.filing_date >= "2016-01-01") & (src == "wiki")]
     sp, ri = e[e.kind == "spike"], e[e.kind == "rising"]
     for key, d in (("WIKI_SPIKE", sp), ("WIKI_SPIKE_RALLY", sp[sp.prior_ret_5d >= 0.10]),
                    ("WIKI_SPIKE_SELLOFF", sp[sp.prior_ret_5d <= -0.10]), ("WIKI_SPIKE_QUIET", sp[sp.prior_ret_5d.abs() <= 0.05]),
@@ -107,6 +189,65 @@ def known_answers() -> dict:
                          "ratio": float(w.max() / base[peak]),
                          "series": [{"date": str(d.date()), "views": int(x), "baseline": float(base[d])}
                                     for d, x in s["2020-12-01":"2021-03-15"].items()]}}
+
+
+def reddit_summary(ev: pd.DataFrame) -> dict:
+    """Coverage, the GameStop 2021 known answer, and sentiment validation for the per-ticker Reddit data."""
+    from ..sources import reddit, stocktwits_labels
+    if not reddit.DAILY_PATH.exists():
+        return {"status": "not built"}
+    d = pd.read_parquet(reddit.DAILY_PATH)
+    m = pd.read_parquet(reddit.MENTIONS_PATH, columns=["ticker", "how", "subreddit", "date"])
+    out = {"days": int(d.date.nunique()), "first": str(d.date.min().date()), "last": str(d.date.max().date()),
+           "tickers": int(d.yahoo_symbol.nunique()), "mentions": int(d.mentions.sum()),
+           "by_rule": {k: int(v) for k, v in m.how.value_counts().items()},
+           "by_subreddit": {k: int(v) for k, v in m.subreddit.value_counts().items()},
+           "spike_days": int((ev.kind == "reddit_spike").sum()),
+           "rules": "A ticker counts if written as a $cashtag, or in capitals as a word; tickers that are ordinary "
+                    "words or 1-2 letters (IT, ALL, CAT, A ...) count only as a $cashtag or when the company's name is in "
+                    "the same post. Posts naming more than 10 tickers are ignored; one author-ticker-day counts once."}
+    g = d[d.yahoo_symbol == "GME"].set_index("date")["mentions"].asfreq("D").fillna(0)
+    if len(g):
+        base = g.shift(1).rolling(REDDIT_BASE, min_periods=30).median().clip(lower=1)
+        w = g["2021-01-10":"2021-02-15"]
+        if len(w):
+            pk = w.idxmax()
+            out["gme_2021"] = {"peak_day": str(pk.date()), "peak_mentions": int(w.max()), "baseline": _f(base[pk]),
+                               "ratio": _f(w.max() / base[pk]),
+                               "series": [{"date": str(x.date()), "mentions": int(v)} for x, v in g["2020-12-01":"2021-03-15"].items()]}
+    # Validation 1: the classifier's accuracy on held-out Stocktwits self-labelled posts (the labelled data we have).
+    sp = config.RESULTS / "sentiment" / "summary.json"
+    if sp.exists():
+        r = json.loads(sp.read_text())["results"]["all_test"]["model"]
+        out["validation_stocktwits"] = {k: r.get(k) for k in ("n", "accuracy", "balanced_accuracy", "macro_f1")}
+    # Validation 2: do Reddit's model scores agree with Stocktwits users' own tags for the same tickers and weeks?
+    try:
+        st = stocktwits_labels.load().dropna(subset=["label"])
+        st["date"] = st.created_at.dt.tz_convert(None).dt.normalize()
+        lo, hi = st.date.min(), st.date.max()
+        a = st.groupby("symbol").agg(st_bull=("label", lambda x: (x == "Bullish").mean()), st_n=("label", "size"))
+        rd = d[(d.date >= lo - pd.Timedelta(days=30)) & (d.date <= hi + pd.Timedelta(days=30))]
+        if rd.empty:
+            raise LookupError(f"no Reddit data overlaps the Stocktwits sample ({lo.date()} to {hi.date()}); "
+                              f"Reddit coverage ends {d.date.max().date()}")
+        rb = rd.assign(w=rd.n_scored).groupby("yahoo_symbol").apply(
+            lambda x: pd.Series({"rd_bull": np.average(x.bull_prob.fillna(0), weights=x.w) if x.w.sum() else np.nan,
+                                 "rd_n": x.w.sum()}), include_groups=False)
+        j = a.join(rb, how="inner")
+        j = j[(j.st_n >= 20) & (j.rd_n >= 10)]
+        if len(j) >= 8:
+            from scipy.stats import spearmanr
+            rho, p = spearmanr(j.st_bull, j.rd_bull)
+            out["validation_agreement"] = {"tickers": int(len(j)), "spearman": _f(rho), "p": _f(p),
+                                           "window": [str(lo.date()), str(hi.date())]}
+        else:
+            out["validation_agreement"] = {"tickers": int(len(j)), "note": "too few tickers overlap the Stocktwits sample window"}
+    except Exception as e:  # noqa: BLE001 - validation is reported, never fatal
+        out["validation_agreement"] = {"error": str(e)[:200]}
+    out["validation_note"] = ("The sentiment model is trained on Stocktwits posts whose authors tagged them Bullish or "
+                              "Bearish; its held-out score is the validation. Reddit posts are longer and more sarcastic, so "
+                              "accuracy on Reddit is likely lower; the agreement check compares the two crowds per ticker.")
+    return out
 
 
 def wsb_analysis(spy: R.Series, iwm: R.Series) -> dict:
@@ -157,7 +298,7 @@ def run() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     spy, iwm = R.Series.load(config.BENCHMARK), R.Series.load(config.SIZE_BENCHMARK)
     data_end = spy.dates[-1]
-    ev = attention_events()
+    ev = pd.concat([attention_events().assign(source="wiki"), reddit_events(), news_events()], ignore_index=True)
     missing = [s for s in ev.yahoo_symbol.unique() if not prices.path(s).exists()]
     if missing:
         prices.build_universe_prices(workers=6, symbols=missing)
@@ -171,7 +312,7 @@ def run() -> None:
     se.to_parquet(SIGNAL_EVENTS_PATH, index=False)
     # Attention-ratio sensitivity (pre-registered threshold 3x).
     grid = []
-    sp = ev[(ev.kind == "spike") & ev.investable & (ev.filing_date >= "2016-01-01")]
+    sp = ev[(ev.kind == "spike") & (ev.source == "wiki") & ev.investable & (ev.filing_date >= "2016-01-01")]
     for k in (3, 5, 10, 20):
         d = sp[sp.ratio >= k].sort_values("filing_date")
         d = d[apply_cooldown(d.filing_date, d.issuer_cik)]
@@ -201,9 +342,15 @@ def run() -> None:
                      "investable_share": float(ev.investable.mean())},
         "known_answers": known_answers(),
         "wsb": wsb_analysis(spy, iwm),
+        "reddit": reddit_summary(ev),
+        "main_crowd_signal": "bloomberg_news" if (ev.source == "news").any() else "wikipedia",
         "sources_status": {"wikipedia": "live: daily page views, 2015 onward (history used in the study)",
-                           "reddit": "partial: r/wallstreetbets daily activity from the Arctic Shift archive; post-level search "
-                                     "and Reddit's own API are blocked, so ticker mentions are not measured",
+                           "reddit": "live: per-ticker daily post mentions and model sentiment from r/wallstreetbets, r/stocks "
+                                     "(r/investing left out: its download did not finish; Arctic Shift archive of Reddit posts; comments not used). Replaces "
+                                     "the subreddit-wide WallStreetBets activity index, which is kept only as market context.",
+                           "bloomberg_news": "live: Bloomberg daily story counts and sentiment (main crowd signal)"
+                                             if (ev.source == "news").any() else
+                                             "not loaded: no refreshed Bloomberg news workbooks; Wikipedia is the crowd signal",
                            "stocktwits": "live: recent messages with self-tagged Bullish/Bearish sentiment (Radar only, no history)",
                            "news_headlines": "live: latest Google News headlines per company (Radar only, no history)",
                            "news_gdelt": "blocked: the connection to GDELT drops at the network egress (0 of 6 attempts)",
