@@ -26,3 +26,4 @@ web/dist-tmp/
 
 # Licensed Bloomberg data (raw workbooks) must never be committed
 data/bloomberg/
+demo/*.mp4
