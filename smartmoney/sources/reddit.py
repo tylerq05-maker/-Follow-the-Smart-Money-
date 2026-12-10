@@ -2,7 +2,7 @@
 
 Reddit's own API refuses this environment and the full Pushshift dump files are unreachable, but the Arctic
 Shift archive (a public mirror of Reddit posts) answers. We pull every post (title + body) from r/wallstreetbets,
-r/stocks and r/investing, cached by subreddit and month under data/raw/reddit/, and count per-ticker daily
+r/stocks and r/investing (a subreddit with under MIN_MONTHS downloaded months is left out), cached by subreddit and month under data/raw/reddit/, and count per-ticker daily
 mentions with rules that keep common-word tickers (IT, ALL, CAT, ...) from flooding the counts.
 
 Timing: a post is public at its creation time (UTC). A day's count is complete only after that day ends, so the
@@ -120,6 +120,9 @@ def fetch_all(workers: int = 3, subs: tuple | None = None) -> None:
                 log.info("  reddit %d/%d months (%.0f min)", i, len(jobs), (time.time() - t0) / 60)
 
 
+MIN_MONTHS = 24
+
+
 def coverage() -> dict:
     """Per subreddit, the unbroken run of complete months from FIRST_MONTH; the study uses only the span all share."""
     months = pd.period_range(FIRST_MONTH, pd.Timestamp.now().to_period("M") - 1, freq="M").astype(str)
@@ -132,9 +135,14 @@ def coverage() -> dict:
             done += 1
         out[sub] = {"first": months[0], "last": months[done - 1] if done else None, "months": done,
                     "complete": done == len(months)}
-    lasts = [v["last"] for v in out.values()]
-    end = None if None in lasts else min(lasts)
-    return {"subs": out, "common_end_month": end,
+    # A subreddit with under MIN_MONTHS complete months is left out (reported as excluded) rather than
+    # shrinking everyone's window to its few months.
+    used = [s for s, v in out.items() if v["months"] >= MIN_MONTHS]
+    for s, v in out.items():
+        v["used"] = s in used
+    lasts = [out[s]["last"] for s in used]
+    end = min(lasts) if lasts else None
+    return {"subs": out, "used": used, "excluded": [s for s in out if s not in used], "common_end_month": end,
             "common_end": str((pd.Period(end, "M") + 1).start_time.date()) if end else None}
 
 
@@ -215,6 +223,7 @@ def build_mentions() -> pd.DataFrame:
     m["date"] = m.ts.dt.normalize()
     m["yahoo_symbol"] = m.ticker.map(sym)
     cov = coverage()
+    m = m[m.subreddit.isin(cov["used"])]
     if cov["common_end"]:  # only days every subreddit covers; later days would look like a drop in attention
         m = m[m.date < pd.Timestamp(cov["common_end"])]
     (MENTIONS_PATH.parent / "reddit_coverage.json").write_text(json.dumps(cov, indent=1))

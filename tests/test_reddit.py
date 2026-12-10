@@ -1,4 +1,5 @@
 """Reddit ticker-mention rules: common-word tickers need a $cashtag or the company's name in the same post."""
+import pandas as pd
 from smartmoney.sources import reddit as R
 
 TICKERS = {"GME", "IT", "ALL", "CAT", "A", "AAPL", "TSLA", "DD", "ON"}
@@ -34,3 +35,18 @@ def test_public_date_convention():
     import pandas as pd
     d = pd.Series(pd.to_datetime(["2021-01-27", "2021-01-29"]))  # Wed, Fri
     assert ((d + pd.offsets.BDay(1)).dt.strftime("%a") == ["Thu", "Mon"]).all()
+
+
+def test_coverage_drops_barely_downloaded_subreddit(tmp_path, monkeypatch):
+    # A subreddit with only a month or two must not shrink the study window for the others.
+    from smartmoney.sources import reddit
+    monkeypatch.setattr(reddit, "ROOT", tmp_path)
+    monkeypatch.setattr(reddit, "SUBS", ("a", "b", "c"))
+    monkeypatch.setattr(reddit, "FIRST_MONTH", "2012-01")
+    for sub, n in (("a", 36), ("b", 30), ("c", 1)):
+        (tmp_path / sub).mkdir()
+        for m in pd.period_range("2012-01", periods=n, freq="M"):
+            (tmp_path / sub / f"{m}.parquet").write_bytes(b"")
+    cov = reddit.coverage()
+    assert cov["used"] == ["a", "b"] and cov["excluded"] == ["c"]
+    assert cov["common_end_month"] == "2014-06" and cov["common_end"] == "2014-07-01"

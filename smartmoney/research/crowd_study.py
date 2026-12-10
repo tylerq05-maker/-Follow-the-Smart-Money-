@@ -54,7 +54,7 @@ BULL_HI, BULL_LO, MIN_SCORED = 0.70, 0.40, 5
 NEWS_RATIO, NEWS_MIN, NEWS_SENT = 3.0, 5, 0.25
 SIGNALS += [
     Signal("REDDIT_SPIKE", "Reddit mention spike", 0, "attention", "reddit",
-           f"Daily posts mentioning the ticker in r/wallstreetbets, r/stocks or r/investing >= {REDDIT_RATIO:.0f}x the "
+           f"Daily posts mentioning the ticker in the downloaded subreddits (r/wallstreetbets, r/stocks; r/investing only if fully downloaded) >= {REDDIT_RATIO:.0f}x the "
            f"median of the prior {REDDIT_BASE} days, with >= {REDDIT_MIN} posts from >= {REDDIT_AUTHORS} different authors. "
            "No direction assumed.", "Retail attention surges; does price follow or reverse?", _T),
     Signal("REDDIT_SPIKE_BULL", "Reddit spike, bullish posts", 1, "attention", "reddit",
@@ -227,6 +227,9 @@ def reddit_summary(ev: pd.DataFrame) -> dict:
         lo, hi = st.date.min(), st.date.max()
         a = st.groupby("symbol").agg(st_bull=("label", lambda x: (x == "Bullish").mean()), st_n=("label", "size"))
         rd = d[(d.date >= lo - pd.Timedelta(days=30)) & (d.date <= hi + pd.Timedelta(days=30))]
+        if rd.empty:
+            raise LookupError(f"no Reddit data overlaps the Stocktwits sample ({lo.date()} to {hi.date()}); "
+                              f"Reddit coverage ends {d.date.max().date()}")
         rb = rd.assign(w=rd.n_scored).groupby("yahoo_symbol").apply(
             lambda x: pd.Series({"rd_bull": np.average(x.bull_prob.fillna(0), weights=x.w) if x.w.sum() else np.nan,
                                  "rd_n": x.w.sum()}), include_groups=False)
@@ -343,7 +346,7 @@ def run() -> None:
         "main_crowd_signal": "bloomberg_news" if (ev.source == "news").any() else "wikipedia",
         "sources_status": {"wikipedia": "live: daily page views, 2015 onward (history used in the study)",
                            "reddit": "live: per-ticker daily post mentions and model sentiment from r/wallstreetbets, r/stocks "
-                                     "and r/investing (Arctic Shift archive of Reddit posts; comments not used). Replaces "
+                                     "(r/investing left out: its download did not finish; Arctic Shift archive of Reddit posts; comments not used). Replaces "
                                      "the subreddit-wide WallStreetBets activity index, which is kept only as market context.",
                            "bloomberg_news": "live: Bloomberg daily story counts and sentiment (main crowd signal)"
                                              if (ev.source == "news").any() else

@@ -8,7 +8,7 @@ An institutional-style research platform that tests the question on look-ahead-f
 |---|---|---|
 | 1 | Corporate insiders (SEC Form 4) | **Complete** |
 | 2 | Institutions (SEC Form 13F) | **Complete** |
-| 3 | The crowd: Wikipedia attention | **Complete** (Reddit blocked from the build environment, see below) |
+| 3 | The crowd: Wikipedia attention · per-ticker Reddit mentions and sentiment | **Complete** (Reddit covers 2012–2020, see below) |
 | 4 | News · Google Trends | **Blocked**: GDELT and Google Trends are unreachable from the build environment |
 | 5 | Disagreement engine · Who moves first? · cross-source scoreboard | **Complete** |
 | 6 | AI research summaries | Needs an `ANTHROPIC_API_KEY`; all current text is computed deterministically |
@@ -47,6 +47,13 @@ All figures are produced by `python -m smartmoney.pipeline insiders` and shown l
 * **Leadership, committee and cluster purchases add nothing**, and a member buy that follows a public insider buy is no stronger than one without (difference −0.13%, p = 0.78). Weighting by the disclosed amount (range midpoint) does not change any conclusion.
 * **Timing.** Members buy after a ~1.3% run-up in the prior 20 trading days; the median trade is public 28 days later (17% after the 45-day deadline), and nothing happens after the filing.
 * **Small, concentrated sample.** The top 5 traders account for 25% of purchase events. The Senate is not included: its disclosure site returns HTTP 403 to this environment.
+
+## Reddit results
+
+* **Coverage.** 192,247 ticker mentions of 4,082 stocks in r/wallstreetbets and r/stocks posts, 2012–2020 (Arctic Shift archive; posts only). The download was cut off at the project deadline: WallStreetBets is complete through December 2020, so the study stops there for both subreddits, and r/investing (one month downloaded) is left out rather than shrinking the window. 2021 onward, including the January 2021 GameStop episode, is not covered; rerunning `python -m smartmoney.pipeline reddit` resumes the download.
+* **Mention spikes do not predict a direction you could trade on.** 247 spikes (≥ 8x the prior 60-day median, ≥ 10 posts from ≥ 5 authors) are followed by −1.3% over 5 days (a short reversal, t = −1.60) and +11% over 60 days vs SPY (t = 2.32; +8.3% vs similar stocks, t = 2.33). The 60-day drift is all 2019–2020 (+20%, 156 events) with nothing in 2012–2018 (−3.3%, t = −1.44), and the median is far smaller (+4.4%): it reflects the 2020 retail rally in a few small stocks, not a stable effect. Spikes are a no-direction control, so they are not counted as a tradeable signal.
+* **Bullish and bearish Reddit spikes are too rare to test** (16 and 5 events).
+* **Sentiment validation.** The sentiment model scores 0.65 macro-F1 (71% accuracy) on held-out, self-labelled Stocktwits posts. A direct Reddit-vs-Stocktwits comparison is not possible: the Stocktwits sample is 2026 and the Reddit data ends in 2020.
 
 ## Optional Bloomberg data
 
@@ -93,7 +100,7 @@ docs/DEVLOG.md  development log and decisions
 
 ## Data access in the build environment
 
-Reddit's own API returns 403 and the Pushshift dumps are unreachable; Reddit posts come from the Arctic Shift archive (r/wallstreetbets, r/stocks, r/investing; posts only, comments are ~30x more numerous). The Senate's eFD site returns 403, so Congress covers the House only. GDELT and Google Trends do not respond. Wikimedia throttles the shared IP (it now refuses every request with 429), and 79% of mapped companies' page views were fetched (2,463 of 3,108); the unfetched tail of Wikidata's arbitrary ordering is equal across exchanges, and `python -m smartmoney.pipeline wiki` resumes. Nothing is simulated in place of a missing source.
+Reddit's own API returns 403 and the Pushshift dumps are unreachable; Reddit posts come from the Arctic Shift archive (r/wallstreetbets and r/stocks through 2020; r/investing not finished; posts only, comments are ~30x more numerous). The archive allows about 2 requests a second, so the full history is a multi-day download. The Senate's eFD site returns 403, so Congress covers the House only. GDELT and Google Trends do not respond. Wikimedia throttles the shared IP (it now refuses every request with 429), and 79% of mapped companies' page views were fetched (2,463 of 3,108); the unfetched tail of Wikidata's arbitrary ordering is equal across exchanges, and `python -m smartmoney.pipeline wiki` resumes. Nothing is simulated in place of a missing source.
 
 ## Limitations
 
